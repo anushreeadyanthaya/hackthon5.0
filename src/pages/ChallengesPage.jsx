@@ -1,0 +1,114 @@
+import React from 'react';
+import { CHALLENGES_CATALOG } from '../data/sampleData';
+
+export default function ChallengesPage({
+  challengeStates,
+  totalPoints,
+  onClaimChallenge,
+  onCompleteManualChallenge,
+}) {
+  const claimedCount = challengeStates.filter((c) => c.claimed).length;
+
+  const rewardTier =
+    totalPoints >= 350
+      ? 'Campus Lead Builder'
+      : totalPoints >= 180
+      ? 'Active Collaborator'
+      : totalPoints >= 50
+      ? 'Rising Contributor'
+      : 'Getting Started';
+
+  return (
+    <div className="page-stack">
+      <div className="page-header-row">
+        <div>
+          <h1>Challenges &amp; Rewards</h1>
+          <p className="page-subtitle">
+            Complete skill-building and collaboration activities to earn points and unlock rewards.
+          </p>
+        </div>
+        <div className="completeness-pill">
+          <span>Total Points</span>
+          <strong>{totalPoints} pts</strong>
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <div className="stat-card">
+          <span className="stat-label">Current Reward Tier</span>
+          <strong className="stat-value stat-value-sm">{rewardTier}</strong>
+          <span className="stat-meta">Earn points across team &amp; skill milestones</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Rewards Claimed</span>
+          <strong className="stat-value">
+            {claimedCount} / {CHALLENGES_CATALOG.length}
+          </strong>
+          <span className="stat-meta">Completed activities rewarded</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Next Tier Target</span>
+          <strong className="stat-value">
+            {totalPoints >= 350 ? 'Max Tier' : totalPoints >= 180 ? '350 pts' : totalPoints >= 50 ? '180 pts' : '50 pts'}
+          </strong>
+          <span className="stat-meta">Points unlock recognition badges</span>
+        </div>
+      </div>
+
+      <div className="cards-grid">
+        {challengeStates.map((ch) => {
+          const pct = Math.min(100, Math.round((ch.progress / ch.target) * 100));
+          return (
+            <article key={ch.id} className="card challenge-card">
+              <div className="student-card-top">
+                <div>
+                  <span className="badge badge-neutral">{ch.category}</span>
+                  <h3>{ch.title}</h3>
+                </div>
+                <span className="badge badge-pink">+{ch.points} pts</span>
+              </div>
+
+              <p className="muted-text">{ch.description}</p>
+
+              <div className="challenge-progress">
+                <div className="field-label-row">
+                  <span className="muted-small">
+                    Progress: {Math.min(ch.progress, ch.target)} / {ch.target} {ch.unit}
+                  </span>
+                  <span className="muted-small">{pct}%</span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+
+              <div className="card-footer-actions">
+                {ch.claimed ? (
+                  <span className="badge badge-pink">Reward Claimed</span>
+                ) : ch.eligible ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onClaimChallenge(ch.id)}
+                  >
+                    Claim +{ch.points} Points
+                  </button>
+                ) : ch.type === 'manual' ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onCompleteManualChallenge(ch.id)}
+                  >
+                    Mark Activity Completed
+                  </button>
+                ) : (
+                  <span className="muted-small">Complete the activity to unlock reward</span>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
