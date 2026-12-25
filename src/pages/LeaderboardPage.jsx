@@ -64,7 +64,7 @@ export default function LeaderboardPage({
         <div>
           <h1>Student Leaderboard</h1>
           <p className="page-subtitle">
-            Rankings based on project contributions, challenge rewards and skills. Example profiles are illustrative.
+            Rankings based on project contributions, challenge rewards and skills. Comparison profiles use illustrative points.
           </p>
         </div>
       </div>
@@ -211,7 +211,6 @@ export default function LeaderboardPage({
                     </span>
                     <div className="row-actions">
                       {isMe && <span className="badge badge-pink">You</span>}
-                      {entry.student.isSample && <span className="badge badge-neutral">Example profile</span>}
                     </div>
                   </div>
 
@@ -225,6 +224,7 @@ export default function LeaderboardPage({
                       <h3>{entry.student.name}</h3>
                       <p className="muted-text">{entry.student.college}</p>
                       <p className="muted-small">{entry.student.preferredRole || 'Student'}</p>
+                      {entry.student.isSample && <p className="muted-small">Comparison ranking</p>}
                     </div>
                   </div>
 
@@ -303,7 +303,7 @@ export default function LeaderboardPage({
                               <strong>{entry.student.name}</strong>
                               {isMe && <span className="badge badge-pink">You</span>}
                             </div>
-                            <span className="muted-small">{entry.student.preferredRole}</span>
+                            <span className="muted-small">{entry.student.preferredRole}{entry.student.isSample ? ' · Comparison ranking' : ''}</span>
                           </div>
                         </div>
                       </td>
