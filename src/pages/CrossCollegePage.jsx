@@ -6,7 +6,6 @@ export default function CrossCollegePage({
   currentUser,
   otherStudents,
   connections,
-  exampleConnectionIds = [],
   onConnect,
   onAcceptConnection,
   onRejectConnection,
@@ -231,7 +230,6 @@ export default function CrossCollegePage({
                   <div>
                     <div className="title-with-badge">
                       <h3>{student.name}</h3>
-                      {student.isSample && <span className="badge badge-neutral">Example profile</span>}
                       {isCrossCampus && <span className="badge badge-pink">Cross-College</span>}
                     </div>
                     <p className="muted-text">
@@ -268,15 +266,7 @@ export default function CrossCollegePage({
                 </div>
 
                 <div className="card-footer-actions">
-                   {student.isSample && (
-                      <>
-                        <button type="button" className={`btn ${exampleConnectionIds.includes(student.id) ? 'btn-secondary' : 'btn-primary'} btn-sm`} onClick={() => onConnect(student.id)}>
-                          {exampleConnectionIds.includes(student.id) ? 'Withdraw Interest' : 'Send Connection Request'}
-                        </button>
-                        <span className="muted-small" role="status">{exampleConnectionIds.includes(student.id) ? 'Interest saved locally' : 'Example profile · records interest locally'}</span>
-                      </>
-                    )}
-                  {!student.isSample && connInfo.status === 'none' && (
+                                    {connInfo.status === 'none' && (
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
