@@ -27,6 +27,7 @@ import {
   createId,
   getDefaultProgress,
   ensureStarterTeams,
+  applyWorkspaceChallengeCredits,
   toggleExampleConnection,
   loadAppState,
   saveAppState,
@@ -47,7 +48,7 @@ const NAV_ITEMS = [
 
 export default function App() {
   const [state, setState] = useState(() => {
-    const initial = ensureStarterTeams(loadAppState());
+    const initial = applyWorkspaceChallengeCredits(ensureStarterTeams(loadAppState()), CHALLENGES_CATALOG.map((challenge) => challenge.id));
     return {
       ...initial,
       activityLog: reconcileActivityLog(initial),
@@ -145,8 +146,9 @@ export default function App() {
       }
 
       const selfReported = Boolean(userProgress.challengeCompletionNotes?.[ch.id]);
+      const workspaceCredited = (userProgress.workspaceCompletedChallengeIds || []).includes(ch.id);
       const claimed = (userProgress.claimedChallengeIds || []).includes(ch.id);
-      if (selfReported) progress = Math.max(progress, ch.target);
+      if (selfReported || workspaceCredited) progress = Math.max(progress, ch.target);
       if (claimed) progress = Math.max(progress, ch.target);
       const eligible = progress >= ch.target;
 
@@ -156,6 +158,7 @@ export default function App() {
         claimed,
         eligible,
         selfReported,
+        workspaceCredited,
       };
     });
   }, [currentUser, state.connections, myTeams.length, myTasks, userProgress]);
