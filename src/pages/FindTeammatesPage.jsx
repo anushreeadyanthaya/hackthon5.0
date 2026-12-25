@@ -7,7 +7,6 @@ export default function FindTeammatesPage({
   currentUser,
   otherStudents,
   connections,
-  exampleConnectionIds = [],
   myTeams,
   onConnect,
   onAcceptConnection,
@@ -80,7 +79,7 @@ export default function FindTeammatesPage({
         <div>
           <h1>Find Teammates</h1>
           <p className="page-subtitle">
-            Find collaborators by skill synergy, shared interests,
+            Match with registered students using their listed skills, shared interests,
             complementary roles, availability, and experience.
           </p>
         </div>
@@ -194,7 +193,6 @@ export default function FindTeammatesPage({
                     <div>
                       <div className="title-with-badge">
                         <h3>{student.name}</h3>
-                        {student.isSample && <span className="badge badge-neutral">Example profile</span>}
                       </div>
                       <p className="muted-text">
                         {student.preferredRole || 'Role not set'} &middot; {student.experienceLevel || 'N/A'}
@@ -252,15 +250,7 @@ export default function FindTeammatesPage({
                   </div>
 
                   <div className="card-footer-actions">
-                     {student.isSample && (
-                      <>
-                        <button type="button" className={`btn ${exampleConnectionIds.includes(student.id) ? 'btn-secondary' : 'btn-primary'} btn-sm`} onClick={() => onConnect(student.id)}>
-                          {exampleConnectionIds.includes(student.id) ? 'Withdraw Interest' : 'Connect'}
-                        </button>
-                        <span className="muted-small" role="status">{exampleConnectionIds.includes(student.id) ? 'Interest saved locally' : 'Example profile · records interest locally'}</span>
-                      </>
-                    )}
-                    {!student.isSample && connInfo.status === 'none' && (
+                                        {connInfo.status === 'none' && (
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -296,7 +286,7 @@ export default function FindTeammatesPage({
                       </div>
                     )}
 
-                    {!student.isSample && myTeams.length > 0 && (
+                    {myTeams.length > 0 && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
