@@ -6,6 +6,7 @@ const KEYS = {
   tasks: 'teamsync_tasks_v1',
   progress: 'teamsync_progress_v1',
   activityLog: 'teamsync_activity_log_v1',
+  workspaceCreditVersion: 'teamsync_workspace_completion_credit_v1',
 };
 
 function readJSON(key, fallback) {
@@ -44,6 +45,7 @@ export function loadAppState() {
     tasks: readJSON(KEYS.tasks, []).filter((t) => !t.isSample),
     progressByUser: readJSON(KEYS.progress, {}),
     activityLog: readJSON(KEYS.activityLog, []).filter((a) => !a.isSample),
+    workspaceCreditVersion: readJSON(KEYS.workspaceCreditVersion, 0),
   };
 }
 
@@ -55,6 +57,7 @@ export function saveAppState(state) {
   writeJSON(KEYS.tasks, state.tasks);
   writeJSON(KEYS.progress, state.progressByUser);
   writeJSON(KEYS.activityLog, state.activityLog || []);
+  writeJSON(KEYS.workspaceCreditVersion, state.workspaceCreditVersion || 0);
 }
 
 export function clearSessionStorage() {
@@ -75,6 +78,7 @@ export function getDefaultProgress() {
     rankingHistory: [],
     exampleConnectionIds: [],
     challengeCompletionNotes: {},
+    workspaceCompletedChallengeIds: [],
   };
 }
 
@@ -130,4 +134,24 @@ export function toggleExampleConnection(progress, studentId) {
       ? saved.filter((id) => id !== studentId)
       : [...saved, studentId],
   };
+}
+
+
+// One-time workspace completion grants for accounts already registered when this
+// update is first loaded. The student must still claim every reward.
+export function applyWorkspaceChallengeCredits(state, challengeIds) {
+  if (state.workspaceCreditVersion >= 1) return state;
+  const progressByUser = { ...state.progressByUser };
+  for (const student of state.users) {
+    if (student.isSample || !student.password) continue;
+    const progress = { ...getDefaultProgress(), ...(progressByUser[student.id] || {}) };
+    progressByUser[student.id] = {
+      ...progress,
+      workspaceCompletedChallengeIds: Array.from(new Set([
+        ...(progress.workspaceCompletedChallengeIds || []),
+        ...challengeIds.filter((id) => !(progress.claimedChallengeIds || []).includes(id)),
+      ])),
+    };
+  }
+  return { ...state, progressByUser, workspaceCreditVersion: 1 };
 }
