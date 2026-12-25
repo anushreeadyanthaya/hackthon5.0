@@ -26,6 +26,8 @@ import {
   clearSessionStorage,
   createId,
   getDefaultProgress,
+  ensureStarterTeams,
+  toggleExampleConnection,
   loadAppState,
   saveAppState,
 } from './utils/storage';
@@ -45,7 +47,7 @@ const NAV_ITEMS = [
 
 export default function App() {
   const [state, setState] = useState(() => {
-    const initial = loadAppState();
+    const initial = ensureStarterTeams(loadAppState());
     return {
       ...initial,
       activityLog: reconcileActivityLog(initial),
@@ -251,7 +253,7 @@ export default function App() {
       availability: ['Evenings', 'Weekends'],
       bio: '',
     };
-    setState((prev) => ({
+    setState((prev) => ensureStarterTeams({
       ...prev,
       users: [...prev.users, newUser],
     }));
@@ -312,7 +314,13 @@ export default function App() {
 
   // Connections
   function handleConnect(targetStudentId) {
-    if (!currentUser || !state.users.some((u) => u.id === targetStudentId)) return;
+    if (!currentUser || targetStudentId === currentUser.id) return;
+    if (!state.users.some((u) => u.id === targetStudentId)) {
+      if (directoryStudents.some((student) => student.id === targetStudentId && student.isSample)) {
+        updateCurrentUserProgress((progress) => toggleExampleConnection(progress, targetStudentId));
+      }
+      return;
+    }
     const alreadyExists = state.connections.some(
       (c) =>
         (c.fromId === currentUser.id && c.toId === targetStudentId) ||
@@ -520,17 +528,22 @@ export default function App() {
     }));
   }
 
-  function handleCompleteManualChallenge(challengeId, note) {
-    if (!challengeStates.some((ch) => ch.id === challengeId && !ch.claimed && !ch.eligible)) return;
-    if (!String(note || '').trim()) return;
+  function handleCompleteChallenges(entries) {
+    const valid = entries.filter(({ id, note }) =>
+      challengeStates.some((ch) => ch.id === id && !ch.claimed && !ch.eligible) && String(note || '').trim());
+    if (!valid.length) return;
     updateCurrentUserProgress((p) => ({
       ...p,
-      manualCompletedChallengeIds: normalizeList([...(p.manualCompletedChallengeIds || []), challengeId]),
+      manualCompletedChallengeIds: normalizeList([...(p.manualCompletedChallengeIds || []), ...valid.map((e) => e.id)]),
       challengeCompletionNotes: {
         ...(p.challengeCompletionNotes || {}),
-        [challengeId]: String(note).trim(),
+        ...Object.fromEntries(valid.map((e) => [e.id, String(e.note).trim()])),
       },
     }));
+  }
+
+  function handleCompleteManualChallenge(challengeId, note) {
+    handleCompleteChallenges([{ id: challengeId, note }]);
   }
 
   function handleAddLearnedSkill(skill) {
@@ -687,6 +700,7 @@ export default function App() {
             <FindTeammatesPage
               currentUser={currentUser}
               otherStudents={directoryStudents}
+              exampleConnectionIds={userProgress.exampleConnectionIds || []}
               connections={state.connections}
               myTeams={myTeams}
               onConnect={handleConnect}
@@ -712,6 +726,7 @@ export default function App() {
             <CrossCollegePage
               currentUser={currentUser}
               otherStudents={directoryStudents}
+              exampleConnectionIds={userProgress.exampleConnectionIds || []}
               connections={state.connections}
               onConnect={handleConnect}
               onAcceptConnection={handleAcceptConnection}
@@ -757,6 +772,7 @@ export default function App() {
               onClaimAllChallenges={handleClaimAllChallenges}
               onNavigate={navigateTo}
               onCompleteManualChallenge={handleCompleteManualChallenge}
+              onCompleteChallenges={handleCompleteChallenges}
             />
           )}
 
