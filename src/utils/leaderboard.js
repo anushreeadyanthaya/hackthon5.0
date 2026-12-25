@@ -46,7 +46,10 @@ export function reconcileActivityLog(state) {
   for (const team of state.teams) {
     for (const memberId of team.memberIds || []) {
       if (!validUserIds.has(memberId)) continue;
-      nextLog = appendUniqueActivity(nextLog, {
+      // Starter project setup alone is not a contribution; record actual collaboration or completed work.
+      const contributed = !team.isStarter || team.completed || (team.memberIds || []).length > 1 ||
+        state.tasks.some((task) => task.teamId === team.id && task.assigneeId === memberId && task.status === 'Completed');
+      if (contributed) nextLog = appendUniqueActivity(nextLog, {
         userId: memberId,
         activityKey: `team:${team.id}`,
         type: 'collaboration',
