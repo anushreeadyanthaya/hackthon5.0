@@ -73,9 +73,61 @@ export function getDefaultProgress() {
     completedProjects: [],
     skillGapChecksRun: 0,
     rankingHistory: [],
+    exampleConnectionIds: [],
+    challengeCompletionNotes: {},
   };
 }
 
 export function createId(prefix = 'id') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+
+
+// Provision an actual local project workspace owned by each student, without inventing members.
+export function ensureStarterTeams(state, at = new Date().toISOString()) {
+  let next = state;
+  for (const user of state.users) {
+    if (user.isSample || !user.password) continue;
+    const progress = { ...getDefaultProgress(), ...(next.progressByUser[user.id] || {}) };
+    if (progress.starterTeamProvisioned) continue;
+    const hasTeam = next.teams.some((team) => (team.memberIds || []).includes(user.id));
+    const teamId = `teamsync-workspace-${user.id}`;
+    const team = {
+      id: teamId, name: 'TeamSync AI Development',
+      description: 'Improve the TeamSync AI student collaboration platform, including discovery, challenges and project milestones.',
+      neededSkills: ['React', 'UI/UX Design', 'Testing', 'Git'],
+      ownerId: user.id, memberIds: [user.id], pendingInviteIds: [],
+      completed: false, createdAt: at, isStarter: true, isSample: false,
+    };
+    const tasks = [
+      { title: 'Review teammate discovery', description: 'Verify the student filters and connection workflow.' },
+      { title: 'Review challenges and rewards', description: 'Test challenge progress, claims, and leaderboard updates.' },
+    ].map((item, index) => ({
+      ...item, id: `${teamId}-task-${index + 1}`, teamId, assigneeId: user.id,
+      status: 'To Do', priority: 'Medium', milestone: 'Platform quality', 
+      deadline: new Date(Date.parse(at) + (index + 3) * 86400000).toISOString().slice(0, 10),
+      createdAt: at, isSample: false,
+    }));
+    next = {
+      ...next,
+      teams: hasTeam ? next.teams : [...next.teams, team],
+      tasks: hasTeam ? next.tasks : [...next.tasks, ...tasks],
+      progressByUser: {
+        ...next.progressByUser,
+        [user.id]: { ...progress, starterTeamProvisioned: true },
+      },
+    };
+  }
+  return next;
+}
+
+export function toggleExampleConnection(progress, studentId) {
+  const saved = progress.exampleConnectionIds || [];
+  return {
+    ...progress,
+    exampleConnectionIds: saved.includes(studentId)
+      ? saved.filter((id) => id !== studentId)
+      : [...saved, studentId],
+  };
 }
