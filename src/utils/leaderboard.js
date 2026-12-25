@@ -98,7 +98,7 @@ export function reconcileActivityLog(state) {
         userId: user.id,
         activityKey: `challenge:${chId}`,
         type: 'challenge',
-        label: `Completed challenge (${chId})`,
+        label: (prog.workspaceCompletedChallengeIds || []).includes(chId) ? `Workspace challenge credit (${chId})` : `Completed challenge (${chId})`,
         points: POINTS_RULES.CHALLENGE_COMPLETED,
         isSample: Boolean(user.isSample),
       });
@@ -253,7 +253,7 @@ const SAMPLE_STUDENTS = [
 ];
 
 export function getDiscoveryStudents(users) {
-  return [...users.filter((u) => !u.isSample).map((u) => ({ ...u, college: normalizeCollegeName(u.college) })), ...SAMPLE_STUDENTS];
+  return users.filter((u) => !u.isSample).map((u) => ({ ...u, college: normalizeCollegeName(u.college) }));
 }
 const SAMPLE_COUNTS = [
   [3, 4, 3, 8, 4], [2, 4, 3, 7, 4], [2, 3, 2, 6, 3],
@@ -282,7 +282,7 @@ export function getLeaderboardDataset(users, activityLog, nowMs = Date.now()) {
     )
   );
   return {
-    users: getDiscoveryStudents(users),
+    users: [...getDiscoveryStudents(users), ...SAMPLE_STUDENTS],
     activityLog: [...activityLog.filter((event) => !event.isSample), ...sampleEvents],
   };
 }
