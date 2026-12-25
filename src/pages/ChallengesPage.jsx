@@ -8,12 +8,18 @@ export default function ChallengesPage({
   onClaimAllChallenges,
   onNavigate,
   onCompleteManualChallenge,
+  onCompleteChallenges,
 }) {
   const [recording, setRecording] = useState(null);
   const [completionNote, setCompletionNote] = useState('');
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewSelections, setReviewSelections] = useState([]);
+  const [reviewNote, setReviewNote] = useState('');
   const claimedCount = challengeStates.filter((c) => c.claimed).length;
   const ready = challengeStates.filter((c) => c.eligible && !c.claimed);
   const readyPoints = ready.reduce((sum, c) => sum + c.points, 0);
+  const unfinished = challengeStates.filter((c) => !c.eligible && !c.claimed);
+  const completedCount = challengeStates.length - unfinished.length;
   const nextTier = totalPoints >= 350 ? null : totalPoints >= 180 ? 350 : totalPoints >= 50 ? 180 : 50;
   const actionPages = { 'ch-profile': ['profile', 'Edit Profile'], 'ch-connect': ['teammates', 'Find Teammates'], 'ch-skill-gap': ['skillgap', 'Run Skill Gap Audit'], 'ch-team': ['teams', 'Open My Teams'], 'ch-tasks': ['tasks', 'Open Tasks'], 'ch-learn-skill': ['achievements', 'Log a Skill'] };
 
@@ -52,7 +58,7 @@ export default function ChallengesPage({
           <strong className="stat-value">
             {claimedCount} / {CHALLENGES_CATALOG.length}
           </strong>
-          <span className="stat-meta">Completed activities rewarded</span>
+          <span className="stat-meta">{completedCount} completed · {ready.length} awaiting claim</span>
         </div>
         <div className="stat-card">
           <span className="stat-label">Next Tier Target</span>
@@ -78,6 +84,43 @@ export default function ChallengesPage({
         </div>
         <p className="muted-small">{claimedCount} claimed · {ready.length} ready to claim · {challengeStates.length - claimedCount - ready.length} in progress</p>
       </section>
+
+      {unfinished.length > 0 && (
+        <section className="card form-stack">
+          <div className="card-header">
+            <div>
+              <h2>Completed outside TeamSync?</h2>
+              <p>Record activities you already finished to unlock their rewards.</p>
+            </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReviewOpen((open) => !open)}>
+              {reviewOpen ? 'Close Review' : 'Review Completion'}
+            </button>
+          </div>
+          {reviewOpen && (
+            <form className="form-stack" onSubmit={(e) => {
+              e.preventDefault();
+              if (!reviewSelections.length || !reviewNote.trim()) return;
+              onCompleteChallenges(reviewSelections.map((id) => ({ id, note: reviewNote.trim() })));
+              setReviewSelections([]);
+              setReviewNote('');
+              setReviewOpen(false);
+            }}>
+              <div className="list-stack">
+                {unfinished.map((ch) => (
+                  <label key={ch.id} className="checkbox-inline">
+                    <input type="checkbox" checked={reviewSelections.includes(ch.id)} onChange={(e) => setReviewSelections((ids) => e.target.checked ? [...ids, ch.id] : ids.filter((id) => id !== ch.id))} />
+                    <span>{ch.title}</span>
+                  </label>
+                ))}
+              </div>
+              <label htmlFor="review-note">Completion details</label>
+              <textarea id="review-note" required rows={3} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="Describe the activities you actually completed." />
+              <p className="muted-small">These completions are self-reported. Points are not awarded until you claim each reward.</p>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={!reviewSelections.length || !reviewNote.trim()}>Confirm Selected Completions</button>
+            </form>
+          )}
+        </section>
+      )}
 
       <div className="cards-grid">
         {challengeStates.map((ch) => {
@@ -141,6 +184,9 @@ export default function ChallengesPage({
                     {actionPages[ch.id][1]}
                   </button>
                 ) : null}
+                {!ch.eligible && !ch.claimed && (
+                  <button type="button" className="btn btn-primary btn-sm" disabled>Claim +{ch.points} Points</button>
+                )}
                 {!ch.eligible && !ch.claimed && recording !== ch.id && (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setRecording(ch.id); setCompletionNote(''); }}>
                     Record Completion
