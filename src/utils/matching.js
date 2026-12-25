@@ -52,124 +52,85 @@ export function calculateCompatibility(currentUser, candidate) {
 
   const reasons = [];
   let score = 0;
+  const name = String(candidate.name || '').trim() || 'This student';
+  const list = (items) => normalizeList(items);
+  const key = (value) => String(value || '').trim().toLowerCase();
+  const describe = (items) => items.join(', ');
+  const overlap = (a, b) => {
+    const keys = new Set(a.map(key));
+    return b.filter((value) => keys.has(key(value)));
+  };
 
-  const userSkills = normalizeList(currentUser.skills);
-  const candSkills = normalizeList(candidate.skills);
-  const userSkillSet = new Set(userSkills.map((s) => s.toLowerCase()));
-  const candSkillSet = new Set(candSkills.map((s) => s.toLowerCase()));
+  const userSkills = list(currentUser.skills);
+  const candSkills = list(candidate.skills);
+  const sharedSkills = overlap(userSkills, candSkills);
+  const userSkillSet = new Set(userSkills.map(key));
+  const complementarySkills = candSkills.filter((skill) => !userSkillSet.has(key(skill)));
 
-  const sharedSkills = candSkills.filter((s) => userSkillSet.has(s.toLowerCase()));
-  const complementarySkills = candSkills.filter((s) => !userSkillSet.has(s.toLowerCase()));
-
-  // 1. Skills Synergy (up to 35 points): rewards both common technical ground and new complementary skills
-  let skillPoints = 0;
-  if (candSkills.length > 0 && userSkills.length > 0) {
-    const overlapRatio = Math.min(sharedSkills.length / Math.max(userSkills.length, 1), 1);
-    const newSkillBonus = Math.min(complementarySkills.length / 4, 1);
-    skillPoints = Math.round(overlapRatio * 15 + newSkillBonus * 20);
-    if (sharedSkills.length > 0 && complementarySkills.length > 0) {
-      reasons.push(
-        `Shared foundation (${sharedSkills.slice(0, 3).join(', ')}) plus new skills (${complementarySkills.slice(0, 3).join(', ')})`
-      );
-    } else if (complementarySkills.length > 0) {
-      reasons.push(`Brings complementary skills: ${complementarySkills.slice(0, 4).join(', ')}`);
-    } else if (sharedSkills.length > 0) {
-      reasons.push(`Shared skills: ${sharedSkills.slice(0, 4).join(', ')}`);
+  // Shared skills and possible new skills are different signals. Never infer
+  // that a listed skill is verified, or that an unlisted skill is absent.
+  if (userSkills.length && candSkills.length) {
+    if (sharedSkills.length) {
+      score += Math.round(Math.min(1, sharedSkills.length / userSkills.length) * 15);
+      reasons.push(`You and ${name} both list ${describe(sharedSkills)}.`);
     }
-  } else if (candSkills.length > 0) {
-    skillPoints = 10;
-    reasons.push(`Lists skills: ${candSkills.slice(0, 3).join(', ')}`);
-  }
-  score += skillPoints;
-
-  // 2. Shared Interests (up to 25 points)
-  const userInterests = normalizeList(currentUser.interests);
-  const candInterests = normalizeList(candidate.interests);
-  const userInterestSet = new Set(userInterests.map((i) => i.toLowerCase()));
-  const sharedInterests = candInterests.filter((i) => userInterestSet.has(i.toLowerCase()));
-
-  let interestPoints = 0;
-  if (userInterests.length > 0 && candInterests.length > 0) {
-    const unionSize = new Set([
-      ...userInterests.map((i) => i.toLowerCase()),
-      ...candInterests.map((i) => i.toLowerCase()),
-    ]).size;
-    const jaccard = unionSize > 0 ? sharedInterests.length / unionSize : 0;
-    interestPoints = Math.round(jaccard * 25);
-    if (sharedInterests.length > 0) {
-      reasons.push(`Shared interests: ${sharedInterests.slice(0, 3).join(', ')}`);
+    if (complementarySkills.length) {
+      score += Math.round(Math.min(1, complementarySkills.length / 4) * 20);
+      reasons.push(`${name} lists ${describe(complementarySkills)}, which are not listed on your profile. These could broaden your team's skill set.`);
     }
+  } else if (candSkills.length) {
+    reasons.push(`${name} lists ${describe(candSkills)}. Add your own skills to compare technical fit.`);
   }
-  score += interestPoints;
 
-  // 3. Role Synergy (up to 20 points)
-  const userRole = currentUser.preferredRole || '';
-  const candRole = candidate.preferredRole || '';
-  let rolePoints = 0;
+  const userInterests = list(currentUser.interests);
+  const candInterests = list(candidate.interests);
+  const sharedInterests = overlap(userInterests, candInterests);
+  if (sharedInterests.length) {
+    const unionSize = new Set([...userInterests, ...candInterests].map(key)).size;
+    score += Math.round(sharedInterests.length / unionSize * 25);
+    reasons.push(`You both identify ${describe(sharedInterests)} as interests, giving you a shared project direction.`);
+  }
+
+  const userRole = String(currentUser.preferredRole || '').trim();
+  const candRole = String(candidate.preferredRole || '').trim();
   if (userRole && candRole) {
-    const idealPairs = COMPLEMENTARY_ROLE_PAIRS[userRole] || [];
-    if (idealPairs.includes(candRole)) {
-      rolePoints = 20;
-      reasons.push(`Complementary role: ${candRole} pairs well with ${userRole}`);
-    } else if (userRole !== candRole) {
-      rolePoints = 14;
-      reasons.push(`Different role focus: ${candRole}`);
-    } else {
-      rolePoints = 8;
-      reasons.push(`Same preferred role (${candRole})`);
+    const canonical = Object.keys(COMPLEMENTARY_ROLE_PAIRS).find((role) => key(role) === key(userRole));
+    const knownPairs = COMPLEMENTARY_ROLE_PAIRS[canonical] || [];
+    if (knownPairs.some((role) => key(role) === key(candRole))) {
+      score += 20;
+      reasons.push(`Your preferred role is ${userRole}, while ${name} prefers ${candRole}. These roles are complementary for project collaboration.`);
+    } else if (key(userRole) === key(candRole)) {
+      score += 8;
+      reasons.push(`You both prefer the ${userRole} role, a possible fit for parallel work or peer learning.`);
     }
-  } else if (candRole) {
-    rolePoints = 6;
   }
-  score += rolePoints;
 
-  // 4. Availability Match (up to 12 points)
-  const userAvail = normalizeList(currentUser.availability);
-  const candAvail = normalizeList(candidate.availability);
-  const userAvailSet = new Set(userAvail.map((a) => a.toLowerCase()));
-  const sharedAvail = candAvail.filter((a) => userAvailSet.has(a.toLowerCase()));
-  let availPoints = 0;
-  if (sharedAvail.length > 0) {
-    availPoints = Math.min(12, sharedAvail.length * 6);
-    reasons.push(`Matching availability: ${sharedAvail.join(', ')}`);
-  } else if (
-    userAvail.some((a) => a.toLowerCase() === 'flexible') ||
-    candAvail.some((a) => a.toLowerCase() === 'flexible')
-  ) {
-    availPoints = 8;
-    reasons.push('Flexible schedule alignment');
+  const userAvail = list(currentUser.availability);
+  const candAvail = list(candidate.availability);
+  const sharedAvail = overlap(userAvail, candAvail);
+  if (sharedAvail.length) {
+    score += Math.min(12, sharedAvail.length * 6);
+    reasons.push(`Your profiles both list ${describe(sharedAvail)} as available, which may make scheduling easier.`);
+  } else if (userAvail.length && candAvail.length && (userAvail.some((a) => key(a) === 'flexible') || candAvail.some((a) => key(a) === 'flexible'))) {
+    score += 8;
+    reasons.push(`Your listed availability is ${describe(userAvail)}; ${name}'s is ${describe(candAvail)}. A flexible schedule may help coordinate.`);
   }
-  score += availPoints;
 
-  // 5. Experience Compatibility (up to 8 points)
   const userExp = EXPERIENCE_LEVELS[currentUser.experienceLevel] || 0;
   const candExp = EXPERIENCE_LEVELS[candidate.experienceLevel] || 0;
-  let expPoints = 0;
   if (userExp && candExp) {
     const diff = Math.abs(userExp - candExp);
-    if (diff === 0) {
-      expPoints = 8;
-      reasons.push(`Same experience level (${candidate.experienceLevel})`);
-    } else if (diff === 1) {
-      expPoints = 6;
-      reasons.push(`Compatible experience level (${candidate.experienceLevel})`);
-    } else {
-      expPoints = 3;
-    }
-  }
-  score += expPoints;
-
-  if (reasons.length === 0) {
-    reasons.push('Complete both profiles with skills and interests for stronger matching signals.');
+    score += diff === 0 ? 8 : diff === 1 ? 6 : 3;
+    reasons.push(diff === 0
+      ? `Both profiles list the ${candidate.experienceLevel.toLowerCase()} experience level.`
+      : `You list ${currentUser.experienceLevel.toLowerCase()} experience and ${name} lists ${candidate.experienceLevel.toLowerCase()} experience. Consider how to divide work and support learning.`);
   }
 
-  return {
-    score: Math.min(100, Math.max(0, score)),
-    reasons,
-    sharedSkills,
-    complementarySkills,
-    sharedInterests,
-  };
+  if (!reasons.length) {
+    reasons.push('No shared skills, interests, compatible roles or availability are evident from the listed profile details yet.');
+  }
+
+  return { score: Math.min(100, Math.max(0, score)), reasons, sharedSkills, complementarySkills, sharedInterests };
 }
 
 /**
@@ -253,3 +214,4 @@ export function getProfileCompleteness(student) {
   const done = checks.filter(Boolean).length;
   return Math.round((done / checks.length) * 100);
 }
+
