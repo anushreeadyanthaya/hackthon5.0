@@ -1,4 +1,4 @@
-import { createId } from './storage.js';
+import { createId, getDefaultProgress } from './storage.js';
 import { normalizeList } from './matching.js';
 
 export const POINTS_RULES = {
@@ -173,7 +173,7 @@ export function computeLeaderboard({
       if (ev.userId !== student.id) return false;
       if (!cutoffMs) return true;
       const t = Date.parse(ev.timestamp);
-      return Number.isFinite(t) ? t >= cutoffMs : false;
+      return Number.isFinite(t) && t >= cutoffMs && t <= nowMs;
     });
 
     const counts = {
@@ -214,7 +214,7 @@ export function computeLeaderboard({
     if (b.points !== a.points) return b.points - a.points;
     if (b.counts.projects !== a.counts.projects) return b.counts.projects - a.counts.projects;
     if (b.counts.tasks !== a.counts.tasks) return b.counts.tasks - a.counts.tasks;
-    return a.student.name.localeCompare(b.student.name);
+    return a.student.name.localeCompare(b.student.name) || a.student.id.localeCompare(b.student.id);
   });
 
   return rows.map((row, idx) => ({
@@ -222,3 +222,68 @@ export function computeLeaderboard({
     rank: idx + 1,
   }));
 }
+
+
+// Fictional, leaderboard-only comparison profiles. Never inserted into account storage.
+const SAMPLE_STUDENTS = [
+  { id: 'lb-example-01', name: 'Aarav Mehta', college: 'Campus A', department: 'Computer Science', preferredRole: 'Full-Stack Developer', skills: ['React', 'Node.js', 'SQL'], isSample: true },
+  { id: 'lb-example-02', name: 'Nisha Rao', college: 'Campus B', department: 'Information Technology', preferredRole: 'AI/ML Engineer', skills: ['Python', 'Machine Learning', 'Git'], isSample: true },
+  { id: 'lb-example-03', name: 'Kiran Shetty', college: 'Campus C', department: 'Computer Science', preferredRole: 'UI/UX Designer', skills: ['Figma', 'Prototyping', 'CSS'], isSample: true },
+  { id: 'lb-example-04', name: 'Meera Shah', college: 'Campus A', department: 'Engineering', preferredRole: 'Mobile Developer', skills: ['React Native', 'Firebase'], isSample: true },
+  { id: 'lb-example-05', name: 'Dev Kumar', college: 'Campus B', department: 'Engineering', preferredRole: 'Backend Developer', skills: ['Java', 'SQL', 'Docker'], isSample: true },
+  { id: 'lb-example-06', name: 'Ananya Das', college: 'Campus C', department: 'Information Technology', preferredRole: 'Data Analyst', skills: ['Python', 'SQL', 'Excel'], isSample: true },
+];
+const SAMPLE_COUNTS = [
+  [3, 4, 3, 8, 4], [2, 4, 3, 7, 4], [2, 3, 2, 6, 3],
+  [1, 3, 2, 5, 3], [1, 2, 2, 4, 2], [1, 1, 1, 3, 2],
+];
+const SAMPLE_TYPES = [
+  ['project', POINTS_RULES.PROJECT_COMPLETED, 'Sample project'],
+  ['challenge', POINTS_RULES.CHALLENGE_COMPLETED, 'Sample challenge'],
+  ['collaboration', POINTS_RULES.TEAM_CONTRIBUTION, 'Sample team contribution'],
+  ['task', POINTS_RULES.TASK_COMPLETED, 'Sample task'],
+  ['skill', POINTS_RULES.SKILL_LEARNED, 'Sample skill'],
+];
+
+export function getLeaderboardDataset(users, activityLog, nowMs = Date.now()) {
+  const sampleEvents = SAMPLE_STUDENTS.flatMap((student, studentIndex) =>
+    SAMPLE_TYPES.flatMap(([type, points, label], typeIndex) =>
+      Array.from({ length: SAMPLE_COUNTS[studentIndex][typeIndex] }, (_, i) => {
+        const id = `${student.id}:${type}:${i}`;
+        return {
+          id, userId: student.id, activityKey: id, type, points,
+          label: `${label} ${i + 1}`,
+          timestamp: new Date(nowMs - (1 + (i * 3 + typeIndex + studentIndex) % 29) * 86400000).toISOString(),
+          isSample: true,
+        };
+      })
+    )
+  );
+  return {
+    users: [...users.filter((u) => !u.isSample), ...SAMPLE_STUDENTS],
+    activityLog: [...activityLog.filter((event) => !event.isSample), ...sampleEvents],
+  };
+}
+
+export function updateRankingHistories(progressByUser, rankedRows, timestamp = new Date().toISOString()) {
+  let next = progressByUser;
+  for (const row of rankedRows) {
+    if (row.student.isSample) continue;
+    const userId = row.student.id;
+    const progress = { ...getDefaultProgress(), ...(progressByUser[userId] || {}) };
+    const history = progress.rankingHistory || [];
+    const last = history[history.length - 1];
+    if (last?.scope === 'sample-comparison-v1' && last.rank === row.rank &&
+        last.points === row.points && last.totalStudents === rankedRows.length) continue;
+    if (next === progressByUser) next = { ...progressByUser };
+    next[userId] = {
+      ...progress,
+      rankingHistory: [...history, {
+        id: createId('rank'), rank: row.rank, points: row.points,
+        totalStudents: rankedRows.length, timestamp, scope: 'sample-comparison-v1',
+      }].slice(-25),
+    };
+  }
+  return next;
+}
+

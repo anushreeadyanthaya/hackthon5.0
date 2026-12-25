@@ -5,9 +5,15 @@ export default function ChallengesPage({
   challengeStates,
   totalPoints,
   onClaimChallenge,
+  onClaimAllChallenges,
+  onNavigate,
   onCompleteManualChallenge,
 }) {
   const claimedCount = challengeStates.filter((c) => c.claimed).length;
+  const ready = challengeStates.filter((c) => c.eligible && !c.claimed);
+  const readyPoints = ready.reduce((sum, c) => sum + c.points, 0);
+  const nextTier = totalPoints >= 350 ? null : totalPoints >= 180 ? 350 : totalPoints >= 50 ? 180 : 50;
+  const actionPages = { 'ch-profile': ['profile', 'Edit Profile'], 'ch-connect': ['teammates', 'Find Teammates'], 'ch-skill-gap': ['skillgap', 'Run Skill Gap Audit'], 'ch-team': ['teams', 'Open My Teams'], 'ch-tasks': ['tasks', 'Open Tasks'], 'ch-learn-skill': ['achievements', 'Log a Skill'] };
 
   const rewardTier =
     totalPoints >= 350
@@ -55,6 +61,22 @@ export default function ChallengesPage({
         </div>
       </div>
 
+      <section className="card form-stack">
+        <div className="card-header">
+          <div>
+            <h2>Reward Progress</h2>
+            <p>{nextTier === null ? 'Highest reward tier unlocked.' : `${nextTier - totalPoints} points to the next tier.`}</p>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!ready.length} onClick={onClaimAllChallenges}>
+            {ready.length ? `Claim All (+${readyPoints} pts)` : 'No rewards ready'}
+          </button>
+        </div>
+        <div className="progress-track progress-track-lg">
+          <div className="progress-fill" style={{ width: `${nextTier === null ? 100 : Math.min(100, Math.round(totalPoints / nextTier * 100))}%` }} />
+        </div>
+        <p className="muted-small">{claimedCount} claimed · {ready.length} ready to claim · {challengeStates.length - claimedCount - ready.length} in progress</p>
+      </section>
+
       <div className="cards-grid">
         {challengeStates.map((ch) => {
           const pct = Math.min(100, Math.round((ch.progress / ch.target) * 100));
@@ -93,6 +115,10 @@ export default function ChallengesPage({
                   >
                     Claim +{ch.points} Points
                   </button>
+                ) : actionPages[ch.id] ? (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate(actionPages[ch.id][0])}>
+                    {actionPages[ch.id][1]}
+                  </button>
                 ) : ch.type === 'manual' ? (
                   <button
                     type="button"
@@ -112,3 +138,4 @@ export default function ChallengesPage({
     </div>
   );
 }
+

@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { computeLeaderboard, POINTS_RULES } from '../utils/leaderboard';
-import StudentDirectoryEmptyState from '../components/StudentDirectoryEmptyState';
 
 const TIMEFRAME_OPTIONS = [
   { id: 'overall', label: 'Overall' },
@@ -18,7 +17,6 @@ function getPlaceBadgeLabel(rank) {
 export default function LeaderboardPage({
   currentUser,
   allUsers,
-  otherStudents,
   activityLog,
   rankingHistory,
   onOpenAddPeer,
@@ -67,8 +65,7 @@ export default function LeaderboardPage({
         <div>
           <h1>Student Leaderboard</h1>
           <p className="page-subtitle">
-            Rankings are calculated directly from verified projects, team contributions,
-            challenges, completed tasks, and newly learned skills.
+            Compare logged student contributions with illustrative sample profiles. Sample students are not registered accounts.
           </p>
         </div>
         <div className="header-actions">
@@ -190,20 +187,11 @@ export default function LeaderboardPage({
         </div>
       </div>
 
-      {/* Empty state if no other registered students exist */}
-      {otherStudents.length === 0 && (
-        <StudentDirectoryEmptyState
-          title="You are the only registered student so far"
-          description="Rankings update automatically as more students register and record activities. Register another student account or add a student profile to compare rankings."
-          onAddPeerClick={onOpenAddPeer}
-        />
-      )}
-
       {/* Top 3 Podium */}
       {topThree.length > 0 && (
         <section aria-label="Top 3 Students">
           <div className="lb-section-heading">
-            <h2>Top Ranked Students</h2>
+            <h2>Top Rated Students</h2>
             <span className="muted-small">
               Showing {TIMEFRAME_OPTIONS.find((t) => t.id === timeframe)?.label} standings
             </span>
@@ -229,6 +217,7 @@ export default function LeaderboardPage({
                     </span>
                     <div className="row-actions">
                       {isMe && <span className="badge badge-pink">You</span>}
+                      {entry.student.isSample && <span className="badge badge-neutral">Sample</span>}
                     </div>
                   </div>
 
@@ -243,6 +232,10 @@ export default function LeaderboardPage({
                       <p className="muted-text">{entry.student.college}</p>
                       <p className="muted-small">{entry.student.preferredRole || 'Student'}</p>
                     </div>
+                  </div>
+
+                  <div className="tag-list">
+                    {(entry.student.skills || []).slice(0, 3).map((skill) => <span key={skill} className="tag-chip tag-chip-sm">{skill}</span>)}
                   </div>
 
                   <div className="lb-points-banner">
@@ -280,7 +273,7 @@ export default function LeaderboardPage({
           <div className="card-header">
             <div>
               <h2>Full Rankings (4th Place Onwards)</h2>
-              <p>Complete breakdown of recorded student contributions.</p>
+              <p>Recorded contributions and clearly labeled sample comparisons.</p>
             </div>
           </div>
 
@@ -374,7 +367,7 @@ export default function LeaderboardPage({
               <strong>+{POINTS_RULES.TEAM_CONTRIBUTION} pts</strong>
             </li>
             <li>
-              <span>Learning &amp; adding a verified new skill</span>
+              <span>Learning &amp; logging a new skill</span>
               <strong>+{POINTS_RULES.SKILL_LEARNED} pts</strong>
             </li>
             <li>
@@ -388,7 +381,7 @@ export default function LeaderboardPage({
           <div className="card-header">
             <div>
               <h2>Your Ranking History</h2>
-              <p>Recorded rank and point snapshots as your activity grows.</p>
+              <p>Overall rank snapshots, including sample comparisons. Previous records are preserved.</p>
             </div>
           </div>
 
@@ -403,17 +396,22 @@ export default function LeaderboardPage({
                 .slice()
                 .reverse()
                 .slice(0, 8)
-                .map((snap) => (
+                .map((snap, index, visible) => (
                   <div key={snap.id} className="inline-row-card">
                     <div>
                       <strong>
                         Rank #{snap.rank} of {snap.totalStudents}
                       </strong>
                       <p className="muted-small">
-                        {new Date(snap.timestamp).toLocaleString()}
+                        {new Date(snap.timestamp).toLocaleString()} · {snap.scope === 'sample-comparison-v1' ? 'With samples' : 'Previous rankings'}
                       </p>
                     </div>
-                    <span className="badge badge-pink">{snap.points} pts</span>
+                    <div>
+                      <span className="badge badge-pink">{snap.points} pts</span>
+                      {visible[index + 1]?.scope === snap.scope && visible[index + 1]?.totalStudents === snap.totalStudents && visible[index + 1]?.rank !== snap.rank && (
+                        <p className="muted-small">{visible[index + 1].rank > snap.rank ? 'Up' : 'Down'} {Math.abs(visible[index + 1].rank - snap.rank)} places</p>
+                      )}
+                    </div>
                   </div>
                 ))}
             </div>
@@ -423,3 +421,4 @@ export default function LeaderboardPage({
     </div>
   );
 }
+

@@ -18,6 +18,8 @@ import {
 import { getProfileCompleteness, normalizeList } from './utils/matching';
 import {
   computeLeaderboard,
+  getLeaderboardDataset,
+  updateRankingHistories,
   reconcileActivityLog,
 } from './utils/leaderboard';
 import {
@@ -119,7 +121,7 @@ export default function App() {
     const userConnectionsCount = state.connections.filter(
       (c) => c.fromId === currentUser.id || c.toId === currentUser.id
     ).length;
-    const completedTasksCount = myTasks.filter((t) => t.status === 'Completed').length;
+    const completedTasksCount = myTasks.filter((t) => t.status === 'Completed' && t.assigneeId === currentUser.id).length;
 
     return CHALLENGES_CATALOG.map((ch) => {
       let progress = 0;
@@ -137,6 +139,7 @@ export default function App() {
       }
 
       const claimed = (userProgress.claimedChallengeIds || []).includes(ch.id);
+      if (claimed) progress = Math.max(progress, ch.target);
       const eligible = progress >= ch.target;
 
       return {
@@ -148,15 +151,19 @@ export default function App() {
     });
   }, [currentUser, state.connections, myTeams.length, myTasks, userProgress]);
 
+  const leaderboardDataset = useMemo(
+    () => getLeaderboardDataset(state.users, state.activityLog || []),
+    [state.users, state.activityLog]
+  );
+
   const overallLeaderboard = useMemo(
     () =>
       computeLeaderboard({
-        users: state.users,
-        activityLog: state.activityLog || [],
+        ...leaderboardDataset,
         timeframe: 'overall',
         collegeFilter: 'All',
       }),
-    [state.users, state.activityLog]
+    [leaderboardDataset]
   );
 
   const myLeaderboardEntry = useMemo(() => {
@@ -166,59 +173,16 @@ export default function App() {
 
   const totalPoints = myLeaderboardEntry ? myLeaderboardEntry.points : 0;
 
+  // Record changes for every registered student, including accounts not currently signed in.
   useEffect(() => {
-    if (!currentUser || !myLeaderboardEntry) return;
-    const history = userProgress.rankingHistory || [];
-    const last = history[history.length - 1];
-    if (
-      last &&
-      last.rank === myLeaderboardEntry.rank &&
-      last.points === myLeaderboardEntry.points &&
-      last.totalStudents === overallLeaderboard.length
-    ) {
-      return;
-    }
     setState((prev) => {
-      const currProg = {
-        ...getDefaultProgress(),
-        ...(prev.progressByUser[currentUser.id] || {}),
-      };
-      const prevHist = currProg.rankingHistory || [];
-      const prevLast = prevHist[prevHist.length - 1];
-      if (
-        prevLast &&
-        prevLast.rank === myLeaderboardEntry.rank &&
-        prevLast.points === myLeaderboardEntry.points &&
-        prevLast.totalStudents === overallLeaderboard.length
-      ) {
-        return prev;
-      }
-      return {
-        ...prev,
-        progressByUser: {
-          ...prev.progressByUser,
-          [currentUser.id]: {
-            ...currProg,
-            rankingHistory: [
-              ...prevHist,
-              {
-                id: createId('rank'),
-                rank: myLeaderboardEntry.rank,
-                points: myLeaderboardEntry.points,
-                totalStudents: overallLeaderboard.length,
-                timestamp: new Date().toISOString(),
-              },
-            ].slice(-25),
-          },
-        },
-      };
+      const activityLog = reconcileActivityLog(prev);
+      const ranked = computeLeaderboard(getLeaderboardDataset(prev.users, activityLog));
+      const progressByUser = updateRankingHistories(prev.progressByUser, ranked);
+      if (progressByUser === prev.progressByUser && activityLog.length === prev.activityLog.length) return prev;
+      return { ...prev, activityLog, progressByUser };
     });
-  }, [
-    currentUser,
-    myLeaderboardEntry,
-    overallLeaderboard.length,
-    userProgress.rankingHistory,
-  ]);
+  }, [state.users, state.activityLog]);
 
   // Protect dashboard routes from unauthenticated access via hash navigation
   useEffect(() => {
@@ -550,13 +514,24 @@ export default function App() {
   }
 
   function handleClaimChallenge(challengeId) {
+    if (!challengeStates.some((ch) => ch.id === challengeId && ch.eligible && !ch.claimed)) return;
     updateCurrentUserProgress((p) => ({
       ...p,
       claimedChallengeIds: normalizeList([...(p.claimedChallengeIds || []), challengeId]),
     }));
   }
 
+  function handleClaimAllChallenges() {
+    const eligibleIds = challengeStates.filter((ch) => ch.eligible && !ch.claimed).map((ch) => ch.id);
+    if (!eligibleIds.length) return;
+    updateCurrentUserProgress((p) => ({
+      ...p,
+      claimedChallengeIds: normalizeList([...(p.claimedChallengeIds || []), ...eligibleIds]),
+    }));
+  }
+
   function handleCompleteManualChallenge(challengeId) {
+    if (!challengeStates.some((ch) => ch.id === challengeId && ch.type === 'manual' && !ch.claimed)) return;
     updateCurrentUserProgress((p) => ({
       ...p,
       manualCompletedChallengeIds: normalizeList([
@@ -791,6 +766,8 @@ export default function App() {
               challengeStates={challengeStates}
               totalPoints={totalPoints}
               onClaimChallenge={handleClaimChallenge}
+              onClaimAllChallenges={handleClaimAllChallenges}
+              onNavigate={navigateTo}
               onCompleteManualChallenge={handleCompleteManualChallenge}
             />
           )}
@@ -812,9 +789,8 @@ export default function App() {
           {activePage === 'leaderboard' && (
             <LeaderboardPage
               currentUser={currentUser}
-              allUsers={state.users}
-              otherStudents={otherStudents}
-              activityLog={state.activityLog || []}
+              allUsers={leaderboardDataset.users}
+              activityLog={leaderboardDataset.activityLog}
               rankingHistory={userProgress.rankingHistory || []}
               onOpenAddPeer={() => setAddPeerOpen(true)}
             />
@@ -830,3 +806,4 @@ export default function App() {
     </div>
   );
 }
+
