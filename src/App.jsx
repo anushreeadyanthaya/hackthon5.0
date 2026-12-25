@@ -28,6 +28,7 @@ import {
   getDefaultProgress,
   ensureStarterTeams,
   applyWorkspaceChallengeCredits,
+  toggleExampleConnection,
   loadAppState,
   saveAppState,
 } from './utils/storage';
@@ -317,7 +318,12 @@ export default function App() {
   // Connections
   function handleConnect(targetStudentId) {
     if (!currentUser || targetStudentId === currentUser.id) return;
-    if (!state.users.some((u) => u.id === targetStudentId && !u.isSample)) return;
+    if (!state.users.some((u) => u.id === targetStudentId && !u.isSample)) {
+      if (directoryStudents.some((student) => student.id === targetStudentId && student.isSample)) {
+        updateCurrentUserProgress((progress) => toggleExampleConnection(progress, targetStudentId));
+      }
+      return;
+    }
     const alreadyExists = state.connections.some(
       (c) =>
         (c.fromId === currentUser.id && c.toId === targetStudentId) ||
@@ -697,6 +703,7 @@ export default function App() {
             <FindTeammatesPage
               currentUser={currentUser}
               otherStudents={directoryStudents}
+              exampleConnectionIds={userProgress.exampleConnectionIds || []}
               connections={state.connections}
               myTeams={myTeams}
               onConnect={handleConnect}
@@ -722,6 +729,7 @@ export default function App() {
             <CrossCollegePage
               currentUser={currentUser}
               otherStudents={directoryStudents}
+              exampleConnectionIds={userProgress.exampleConnectionIds || []}
               connections={state.connections}
               onConnect={handleConnect}
               onAcceptConnection={handleAcceptConnection}
