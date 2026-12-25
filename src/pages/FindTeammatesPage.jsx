@@ -7,6 +7,7 @@ export default function FindTeammatesPage({
   currentUser,
   otherStudents,
   connections,
+  exampleConnectionIds = [],
   myTeams,
   onConnect,
   onAcceptConnection,
@@ -79,7 +80,7 @@ export default function FindTeammatesPage({
         <div>
           <h1>Find Teammates</h1>
           <p className="page-subtitle">
-            Match with registered students using their listed skills, shared interests,
+            Match with students using their listed skills, shared interests,
             complementary roles, availability, and experience.
           </p>
         </div>
@@ -250,7 +251,15 @@ export default function FindTeammatesPage({
                   </div>
 
                   <div className="card-footer-actions">
-                                        {connInfo.status === 'none' && (
+                    {student.isSample && (
+                      <>
+                        <button type="button" className={`btn ${exampleConnectionIds.includes(student.id) ? 'btn-secondary' : 'btn-primary'} btn-sm`} onClick={() => onConnect(student.id)}>
+                          {exampleConnectionIds.includes(student.id) ? 'Withdraw Interest' : 'Connect'}
+                        </button>
+                        <span className="muted-small" role="status">{exampleConnectionIds.includes(student.id) ? 'Interest saved locally' : 'Preview · saves interest locally'}</span>
+                      </>
+                    )}
+                    {!student.isSample && connInfo.status === 'none' && (
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -286,7 +295,7 @@ export default function FindTeammatesPage({
                       </div>
                     )}
 
-                    {myTeams.length > 0 && (
+                    {!student.isSample && myTeams.length > 0 && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
