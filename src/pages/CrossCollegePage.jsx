@@ -6,6 +6,7 @@ export default function CrossCollegePage({
   currentUser,
   otherStudents,
   connections,
+  exampleConnectionIds = [],
   onConnect,
   onAcceptConnection,
   onRejectConnection,
@@ -267,7 +268,14 @@ export default function CrossCollegePage({
                 </div>
 
                 <div className="card-footer-actions">
-                  {student.isSample && <span className="muted-small">Profile only · Not a registered account</span>}
+                   {student.isSample && (
+                      <>
+                        <button type="button" className={`btn ${exampleConnectionIds.includes(student.id) ? 'btn-secondary' : 'btn-primary'} btn-sm`} onClick={() => onConnect(student.id)}>
+                          {exampleConnectionIds.includes(student.id) ? 'Withdraw Interest' : 'Send Connection Request'}
+                        </button>
+                        <span className="muted-small" role="status">{exampleConnectionIds.includes(student.id) ? 'Interest saved locally' : 'Example profile · records interest locally'}</span>
+                      </>
+                    )}
                   {!student.isSample && connInfo.status === 'none' && (
                     <button
                       type="button"
