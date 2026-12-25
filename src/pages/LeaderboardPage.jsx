@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { computeLeaderboard, POINTS_RULES } from '../utils/leaderboard';
+import { computeLeaderboard, POINTS_RULES, normalizeCollegeName } from '../utils/leaderboard';
 
 const TIMEFRAME_OPTIONS = [
   { id: 'overall', label: 'Overall' },
@@ -19,7 +19,6 @@ export default function LeaderboardPage({
   allUsers,
   activityLog,
   rankingHistory,
-  onOpenAddPeer,
 }) {
   const [timeframe, setTimeframe] = useState('overall');
   const [collegeFilter, setCollegeFilter] = useState('All');
@@ -65,13 +64,8 @@ export default function LeaderboardPage({
         <div>
           <h1>Student Leaderboard</h1>
           <p className="page-subtitle">
-            Compare logged student contributions with illustrative sample profiles. Sample students are not registered accounts.
+            Rankings based on project contributions, challenge rewards and skills. Example profiles are illustrative.
           </p>
-        </div>
-        <div className="header-actions">
-          <button type="button" className="btn btn-secondary" onClick={onOpenAddPeer}>
-            Add Student Profile
-          </button>
         </div>
       </div>
 
@@ -174,11 +168,11 @@ export default function LeaderboardPage({
                 </option>
               ))}
             </select>
-            {currentUser.college && collegeFilter !== currentUser.college && (
+            {currentUser.college && collegeFilter !== normalizeCollegeName(currentUser.college) && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setCollegeFilter(currentUser.college)}
+                onClick={() => setCollegeFilter(normalizeCollegeName(currentUser.college))}
               >
                 My College
               </button>
@@ -217,7 +211,7 @@ export default function LeaderboardPage({
                     </span>
                     <div className="row-actions">
                       {isMe && <span className="badge badge-pink">You</span>}
-                      {entry.student.isSample && <span className="badge badge-neutral">Sample</span>}
+                      {entry.student.isSample && <span className="badge badge-neutral">Example profile</span>}
                     </div>
                   </div>
 
@@ -273,7 +267,7 @@ export default function LeaderboardPage({
           <div className="card-header">
             <div>
               <h2>Full Rankings (4th Place Onwards)</h2>
-              <p>Recorded contributions and clearly labeled sample comparisons.</p>
+              <p>Points and contributions across student profiles.</p>
             </div>
           </div>
 

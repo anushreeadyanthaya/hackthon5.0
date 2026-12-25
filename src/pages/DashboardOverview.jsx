@@ -11,7 +11,6 @@ export default function DashboardOverview({
   myTasks,
   points,
   onNavigate,
-  onOpenAddPeer,
   onAcceptTeamInvite,
   onRejectTeamInvite,
 }) {
@@ -169,9 +168,7 @@ export default function DashboardOverview({
           </div>
 
           {topMatches.length === 0 ? (
-            <StudentDirectoryEmptyState
-              onAddPeerClick={onOpenAddPeer}
-            />
+            <StudentDirectoryEmptyState />
           ) : (
             <div className="list-stack">
               {topMatches.map(({ student, match }) => (
@@ -245,3 +242,4 @@ export default function DashboardOverview({
     </div>
   );
 }
+

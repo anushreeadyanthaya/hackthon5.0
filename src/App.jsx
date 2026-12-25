@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import AuthScreen from './components/AuthScreen';
-import AddPeerModal from './components/AddPeerModal';
 import { Icon, LogoMark } from './components/Icons';
 import DashboardOverview from './pages/DashboardOverview';
 import FindTeammatesPage from './pages/FindTeammatesPage';
@@ -19,6 +18,7 @@ import { getProfileCompleteness, normalizeList } from './utils/matching';
 import {
   computeLeaderboard,
   getLeaderboardDataset,
+  getDiscoveryStudents,
   updateRankingHistories,
   reconcileActivityLog,
 } from './utils/leaderboard';
@@ -53,7 +53,6 @@ export default function App() {
   });
   const [activePage, setActivePage] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [addPeerOpen, setAddPeerOpen] = useState(false);
 
   useEffect(() => {
     saveAppState(state);
@@ -86,6 +85,11 @@ export default function App() {
   const otherStudents = useMemo(() => {
     if (!currentUser) return [];
     return state.users.filter((u) => u.id !== currentUser.id);
+  }, [state.users, currentUser]);
+
+  const directoryStudents = useMemo(() => {
+    if (!currentUser) return [];
+    return getDiscoveryStudents(state.users).filter((u) => u.id !== currentUser.id);
   }, [state.users, currentUser]);
 
   const myTeams = useMemo(() => {
@@ -138,7 +142,9 @@ export default function App() {
         progress = (userProgress.manualCompletedChallengeIds || []).includes(ch.id) ? 1 : 0;
       }
 
+      const selfReported = Boolean(userProgress.challengeCompletionNotes?.[ch.id]);
       const claimed = (userProgress.claimedChallengeIds || []).includes(ch.id);
+      if (selfReported) progress = Math.max(progress, ch.target);
       if (claimed) progress = Math.max(progress, ch.target);
       const eligible = progress >= ch.target;
 
@@ -147,6 +153,7 @@ export default function App() {
         progress,
         claimed,
         eligible,
+        selfReported,
       };
     });
   }, [currentUser, state.connections, myTeams.length, myTasks, userProgress]);
@@ -276,24 +283,6 @@ export default function App() {
     window.location.hash = '#/login';
   }
 
-  function handleAddPeerStudent(data) {
-    const exists = state.users.some(
-      (u) => u.email.toLowerCase() === data.email.toLowerCase()
-    );
-    if (exists) {
-      return { ok: false, error: 'A student with that email already exists.' };
-    }
-    const peer = {
-      id: createId('stu'),
-      ...data,
-    };
-    setState((prev) => ({
-      ...prev,
-      users: [...prev.users, peer],
-    }));
-    return { ok: true };
-  }
-
   function handleSaveProfile(updatedFields) {
     if (!currentUser) return;
     setState((prev) => {
@@ -323,7 +312,7 @@ export default function App() {
 
   // Connections
   function handleConnect(targetStudentId) {
-    if (!currentUser) return;
+    if (!currentUser || !state.users.some((u) => u.id === targetStudentId)) return;
     const alreadyExists = state.connections.some(
       (c) =>
         (c.fromId === currentUser.id && c.toId === targetStudentId) ||
@@ -375,6 +364,7 @@ export default function App() {
   }
 
   function handleInviteToTeam(teamId, studentId) {
+    if (!state.users.some((u) => u.id === studentId)) return { message: 'This profile is not a registered account.' };
     const team = state.teams.find((t) => t.id === teamId);
     if (!team) return { message: 'Team not found.' };
     if (team.memberIds.includes(studentId)) {
@@ -530,14 +520,16 @@ export default function App() {
     }));
   }
 
-  function handleCompleteManualChallenge(challengeId) {
-    if (!challengeStates.some((ch) => ch.id === challengeId && ch.type === 'manual' && !ch.claimed)) return;
+  function handleCompleteManualChallenge(challengeId, note) {
+    if (!challengeStates.some((ch) => ch.id === challengeId && !ch.claimed && !ch.eligible)) return;
+    if (!String(note || '').trim()) return;
     updateCurrentUserProgress((p) => ({
       ...p,
-      manualCompletedChallengeIds: normalizeList([
-        ...(p.manualCompletedChallengeIds || []),
-        challengeId,
-      ]),
+      manualCompletedChallengeIds: normalizeList([...(p.manualCompletedChallengeIds || []), challengeId]),
+      challengeCompletionNotes: {
+        ...(p.challengeCompletionNotes || {}),
+        [challengeId]: String(note).trim(),
+      },
     }));
   }
 
@@ -682,7 +674,6 @@ export default function App() {
               myTasks={myTasks}
               points={totalPoints}
               onNavigate={navigateTo}
-              onOpenAddPeer={() => setAddPeerOpen(true)}
               onAcceptTeamInvite={handleAcceptTeamInvite}
               onRejectTeamInvite={handleRejectTeamInvite}
             />
@@ -695,14 +686,13 @@ export default function App() {
           {activePage === 'teammates' && (
             <FindTeammatesPage
               currentUser={currentUser}
-              otherStudents={otherStudents}
+              otherStudents={directoryStudents}
               connections={state.connections}
               myTeams={myTeams}
               onConnect={handleConnect}
               onAcceptConnection={handleAcceptConnection}
               onRejectConnection={handleRejectConnection}
               onInviteToTeam={handleInviteToTeam}
-              onOpenAddPeer={() => setAddPeerOpen(true)}
             />
           )}
 
@@ -715,19 +705,17 @@ export default function App() {
               onRunSkillGapCheck={handleRunSkillGapCheck}
               onConnect={handleConnect}
               onInviteToTeam={handleInviteToTeam}
-              onOpenAddPeer={() => setAddPeerOpen(true)}
             />
           )}
 
           {activePage === 'crosscollege' && (
             <CrossCollegePage
               currentUser={currentUser}
-              otherStudents={otherStudents}
+              otherStudents={directoryStudents}
               connections={state.connections}
               onConnect={handleConnect}
               onAcceptConnection={handleAcceptConnection}
               onRejectConnection={handleRejectConnection}
-              onOpenAddPeer={() => setAddPeerOpen(true)}
             />
           )}
 
@@ -792,17 +780,11 @@ export default function App() {
               allUsers={leaderboardDataset.users}
               activityLog={leaderboardDataset.activityLog}
               rankingHistory={userProgress.rankingHistory || []}
-              onOpenAddPeer={() => setAddPeerOpen(true)}
             />
           )}
         </main>
       </div>
 
-      <AddPeerModal
-        open={addPeerOpen}
-        onClose={() => setAddPeerOpen(false)}
-        onAddStudent={handleAddPeerStudent}
-      />
     </div>
   );
 }

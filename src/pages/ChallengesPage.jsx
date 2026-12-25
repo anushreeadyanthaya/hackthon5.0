@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CHALLENGES_CATALOG } from '../data/sampleData';
 
 export default function ChallengesPage({
@@ -9,6 +9,8 @@ export default function ChallengesPage({
   onNavigate,
   onCompleteManualChallenge,
 }) {
+  const [recording, setRecording] = useState(null);
+  const [completionNote, setCompletionNote] = useState('');
   const claimedCount = challengeStates.filter((c) => c.claimed).length;
   const ready = challengeStates.filter((c) => c.eligible && !c.claimed);
   const readyPoints = ready.reduce((sum, c) => sum + c.points, 0);
@@ -95,7 +97,7 @@ export default function ChallengesPage({
               <div className="challenge-progress">
                 <div className="field-label-row">
                   <span className="muted-small">
-                    Progress: {Math.min(ch.progress, ch.target)} / {ch.target} {ch.unit}
+                    {ch.eligible ? 'Completed' : 'Progress'}: {Math.min(ch.progress, ch.target)} / {ch.target} {ch.unit}
                   </span>
                   <span className="muted-small">{pct}%</span>
                 </div>
@@ -104,7 +106,26 @@ export default function ChallengesPage({
                 </div>
               </div>
 
+              {ch.selfReported && <p className="muted-small">Completion recorded by you.</p>}
+              {recording === ch.id && !ch.eligible && (
+                <form className="form-stack" onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!completionNote.trim()) return;
+                  onCompleteManualChallenge(ch.id, completionNote);
+                  setRecording(null);
+                  setCompletionNote('');
+                }}>
+                  <label htmlFor={`completion-${ch.id}`}>What did you complete?</label>
+                  <textarea id={`completion-${ch.id}`} required value={completionNote} onChange={(e) => setCompletionNote(e.target.value)} rows={2} placeholder="Describe the activity you actually completed." />
+                  <p className="muted-small">Record only completed work. Your completion will be self-reported.</p>
+                  <div className="row-actions">
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={!completionNote.trim()}>Confirm Completion</button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setRecording(null); setCompletionNote(''); }}>Cancel</button>
+                  </div>
+                </form>
+              )}
               <div className="card-footer-actions">
+
                 {ch.claimed ? (
                   <span className="badge badge-pink">Reward Claimed</span>
                 ) : ch.eligible ? (
@@ -119,16 +140,11 @@ export default function ChallengesPage({
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigate(actionPages[ch.id][0])}>
                     {actionPages[ch.id][1]}
                   </button>
-                ) : ch.type === 'manual' ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => onCompleteManualChallenge(ch.id)}
-                  >
-                    Mark Activity Completed
+                ) : null}
+                {!ch.eligible && !ch.claimed && recording !== ch.id && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setRecording(ch.id); setCompletionNote(''); }}>
+                    Record Completion
                   </button>
-                ) : (
-                  <span className="muted-small">Complete the activity to unlock reward</span>
                 )}
               </div>
             </article>

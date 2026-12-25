@@ -10,7 +10,6 @@ export default function SkillGapPage({
   onRunSkillGapCheck,
   onConnect,
   onInviteToTeam,
-  onOpenAddPeer,
 }) {
   const [selectedSource, setSelectedSource] = useState(myTeams[0]?.id || 'self');
   const [requiredSkills, setRequiredSkills] = useState([
@@ -263,11 +262,6 @@ export default function SkillGapPage({
                   ? 'No other student profiles are registered yet to recommend.'
                   : 'None of the currently registered students list those missing skills yet.'}
               </p>
-              <div className="row-actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenAddPeer}>
-                  Add Student Profile
-                </button>
-              </div>
             </div>
           ) : (
             <div className="cards-grid">
@@ -298,3 +292,4 @@ export default function SkillGapPage({
     </div>
   );
 }
+

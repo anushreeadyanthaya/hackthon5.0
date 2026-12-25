@@ -12,7 +12,6 @@ export default function FindTeammatesPage({
   onAcceptConnection,
   onRejectConnection,
   onInviteToTeam,
-  onOpenAddPeer,
 }) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('All');
@@ -80,14 +79,9 @@ export default function FindTeammatesPage({
         <div>
           <h1>Find Teammates</h1>
           <p className="page-subtitle">
-            Rule-based AI matching scores registered students by skill synergy, shared interests,
+            Find collaborators by skill synergy, shared interests,
             complementary roles, availability, and experience.
           </p>
-        </div>
-        <div className="header-actions">
-          <button type="button" className="btn btn-secondary" onClick={onOpenAddPeer}>
-            Add Student Profile
-          </button>
         </div>
       </div>
 
@@ -149,9 +143,7 @@ export default function FindTeammatesPage({
       </div>
 
       {otherStudents.length === 0 ? (
-        <StudentDirectoryEmptyState
-          onAddPeerClick={onOpenAddPeer}
-        />
+        <StudentDirectoryEmptyState />
       ) : rankedMatches.length === 0 ? (
         <div className="empty-state-card">
           <h3>No teammates match your current filters</h3>
@@ -201,6 +193,7 @@ export default function FindTeammatesPage({
                     <div>
                       <div className="title-with-badge">
                         <h3>{student.name}</h3>
+                        {student.isSample && <span className="badge badge-neutral">Example profile</span>}
                       </div>
                       <p className="muted-text">
                         {student.preferredRole || 'Role not set'} &middot; {student.experienceLevel || 'N/A'}
@@ -258,7 +251,8 @@ export default function FindTeammatesPage({
                   </div>
 
                   <div className="card-footer-actions">
-                    {connInfo.status === 'none' && (
+                    {student.isSample && <span className="muted-small">Profile only · Not a registered account</span>}
+                    {!student.isSample && connInfo.status === 'none' && (
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -294,7 +288,7 @@ export default function FindTeammatesPage({
                       </div>
                     )}
 
-                    {myTeams.length > 0 && (
+                    {!student.isSample && myTeams.length > 0 && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -318,3 +312,4 @@ export default function FindTeammatesPage({
     </div>
   );
 }
+

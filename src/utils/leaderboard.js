@@ -166,7 +166,7 @@ export function computeLeaderboard({
   const filteredUsers =
     collegeFilter === 'All'
       ? users
-      : users.filter((u) => (u.college || '').toLowerCase() === collegeFilter.toLowerCase());
+      : users.filter((u) => normalizeCollegeName(u.college).toLowerCase() === normalizeCollegeName(collegeFilter).toLowerCase());
 
   const rows = filteredUsers.map((student) => {
     const userEvents = (activityLog || []).filter((ev) => {
@@ -224,15 +224,34 @@ export function computeLeaderboard({
 }
 
 
-// Fictional, leaderboard-only comparison profiles. Never inserted into account storage.
+// Illustrative profiles appear in discovery and rankings, but cannot sign in or receive messages.
+export const COLLEGES = {
+  aloysius: 'St Aloysius (Deemed to be University)',
+  ajiet: 'A. J. Institute of Engineering & Technology (AJIET)',
+  canara: 'Canara Engineering College',
+};
+
+export function normalizeCollegeName(value) {
+  const name = String(value || '').trim();
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (key.startsWith('staloysius')) return COLLEGES.aloysius;
+  if (key === 'ajiet' || key.startsWith('ajinstituteofengineering')) return COLLEGES.ajiet;
+  if (key === 'canara' || key.startsWith('canaraengineeringcollege')) return COLLEGES.canara;
+  return name;
+}
+
 const SAMPLE_STUDENTS = [
-  { id: 'lb-example-01', name: 'Aarav Mehta', college: 'Campus A', department: 'Computer Science', preferredRole: 'Full-Stack Developer', skills: ['React', 'Node.js', 'SQL'], isSample: true },
-  { id: 'lb-example-02', name: 'Nisha Rao', college: 'Campus B', department: 'Information Technology', preferredRole: 'AI/ML Engineer', skills: ['Python', 'Machine Learning', 'Git'], isSample: true },
-  { id: 'lb-example-03', name: 'Kiran Shetty', college: 'Campus C', department: 'Computer Science', preferredRole: 'UI/UX Designer', skills: ['Figma', 'Prototyping', 'CSS'], isSample: true },
-  { id: 'lb-example-04', name: 'Meera Shah', college: 'Campus A', department: 'Engineering', preferredRole: 'Mobile Developer', skills: ['React Native', 'Firebase'], isSample: true },
-  { id: 'lb-example-05', name: 'Dev Kumar', college: 'Campus B', department: 'Engineering', preferredRole: 'Backend Developer', skills: ['Java', 'SQL', 'Docker'], isSample: true },
-  { id: 'lb-example-06', name: 'Ananya Das', college: 'Campus C', department: 'Information Technology', preferredRole: 'Data Analyst', skills: ['Python', 'SQL', 'Excel'], isSample: true },
+  { id: 'lb-example-01', name: 'Aarav Mehta', college: COLLEGES.aloysius, department: 'Computer Science', year: '3rd Year', preferredRole: 'Full-Stack Developer', experienceLevel: 'Advanced', skills: ['React', 'Node.js', 'SQL', 'Git'], interests: ['Web Development', 'EdTech'], availability: ['Evenings', 'Weekends'], bio: 'Interested in building practical web applications for campus communities.', isSample: true },
+  { id: 'lb-example-02', name: 'Nisha Rao', college: COLLEGES.ajiet, department: 'Artificial Intelligence & Machine Learning (AIML)', year: '3rd Year', preferredRole: 'AI/ML Engineer', experienceLevel: 'Advanced', skills: ['Python', 'Machine Learning', 'TensorFlow', 'Git'], interests: ['AI', 'Healthcare', 'Hackathons'], availability: ['Evenings', 'Flexible'], bio: 'Explores machine learning projects and enjoys collaborating on prototypes.', isSample: true },
+  { id: 'lb-example-03', name: 'Kiran Shetty', college: COLLEGES.canara, department: 'Artificial Intelligence & Machine Learning (AIML)', year: '2nd Year', preferredRole: 'AI/ML Engineer', experienceLevel: 'Intermediate', skills: ['Python', 'OpenCV', 'Data Analysis', 'Figma'], interests: ['Computer Vision', 'AI', 'Disaster Management'], availability: ['Weekends', 'Evenings'], bio: 'Interested in applying computer vision and data analysis to real-world problems.', isSample: true },
+  { id: 'lb-example-04', name: 'Meera Shah', college: COLLEGES.aloysius, department: 'Computer Science', year: '2nd Year', preferredRole: 'Mobile Developer', experienceLevel: 'Intermediate', skills: ['React Native', 'Firebase', 'JavaScript'], interests: ['Mobile Apps', 'Student Solutions'], availability: ['Flexible', 'Weekends'], bio: 'Enjoys designing accessible mobile experiences for students.', isSample: true },
+  { id: 'lb-example-05', name: 'Dev Kumar', college: COLLEGES.ajiet, department: 'Computer Science & Engineering', year: '3rd Year', preferredRole: 'Backend Developer', experienceLevel: 'Advanced', skills: ['Java', 'SQL', 'Docker', 'Node.js'], interests: ['APIs', 'Cloud Computing', 'Hackathons'], availability: ['Weekdays', 'Evenings'], bio: 'Interested in reliable APIs, databases and collaborative software projects.', isSample: true },
+  { id: 'lb-example-06', name: 'Ananya Das', college: COLLEGES.aloysius, department: 'B.Sc. Physics, Mathematics & Computer Science', year: '2nd Year', preferredRole: 'Data Analyst', experienceLevel: 'Intermediate', skills: ['Python', 'SQL', 'Excel', 'Data Visualization'], interests: ['Analytics', 'Research', 'AI'], availability: ['Weekends', 'Flexible'], bio: 'Enjoys turning research questions into data-driven insights.', isSample: true },
 ];
+
+export function getDiscoveryStudents(users) {
+  return [...users.filter((u) => !u.isSample).map((u) => ({ ...u, college: normalizeCollegeName(u.college) })), ...SAMPLE_STUDENTS];
+}
 const SAMPLE_COUNTS = [
   [3, 4, 3, 8, 4], [2, 4, 3, 7, 4], [2, 3, 2, 6, 3],
   [1, 3, 2, 5, 3], [1, 2, 2, 4, 2], [1, 1, 1, 3, 2],
@@ -260,7 +279,7 @@ export function getLeaderboardDataset(users, activityLog, nowMs = Date.now()) {
     )
   );
   return {
-    users: [...users.filter((u) => !u.isSample), ...SAMPLE_STUDENTS],
+    users: getDiscoveryStudents(users),
     activityLog: [...activityLog.filter((event) => !event.isSample), ...sampleEvents],
   };
 }

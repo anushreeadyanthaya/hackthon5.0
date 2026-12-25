@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { normalizeCollegeName } from '../utils/leaderboard';
 import StudentDirectoryEmptyState from '../components/StudentDirectoryEmptyState';
 
 export default function CrossCollegePage({
@@ -8,7 +9,6 @@ export default function CrossCollegePage({
   onConnect,
   onAcceptConnection,
   onRejectConnection,
-  onOpenAddPeer,
 }) {
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [departmentFilter, setDepartmentFilter] = useState('All');
@@ -45,7 +45,7 @@ export default function CrossCollegePage({
     return otherStudents.filter((student) => {
       if (
         onlyOtherColleges &&
-        student.college.toLowerCase() === (currentUser.college || '').toLowerCase()
+        normalizeCollegeName(student.college).toLowerCase() === normalizeCollegeName(currentUser.college).toLowerCase()
       ) {
         return false;
       }
@@ -91,11 +91,6 @@ export default function CrossCollegePage({
           <p className="page-subtitle">
             Discover student builders across colleges and departments and send connection requests.
           </p>
-        </div>
-        <div className="header-actions">
-          <button type="button" className="btn btn-secondary" onClick={onOpenAddPeer}>
-            Add Student Profile
-          </button>
         </div>
       </div>
 
@@ -203,9 +198,7 @@ export default function CrossCollegePage({
       </label>
 
       {otherStudents.length === 0 ? (
-        <StudentDirectoryEmptyState
-          onAddPeerClick={onOpenAddPeer}
-        />
+        <StudentDirectoryEmptyState />
       ) : filteredStudents.length === 0 ? (
         <div className="empty-state-card">
           <h3>No students match these cross-college filters</h3>
@@ -229,7 +222,7 @@ export default function CrossCollegePage({
           {filteredStudents.map((student) => {
             const connInfo = getConnectionState(student.id);
             const isCrossCampus =
-              student.college.toLowerCase() !== (currentUser.college || '').toLowerCase();
+              normalizeCollegeName(student.college).toLowerCase() !== normalizeCollegeName(currentUser.college).toLowerCase();
 
             return (
               <article key={student.id} className="card student-card">
@@ -237,6 +230,7 @@ export default function CrossCollegePage({
                   <div>
                     <div className="title-with-badge">
                       <h3>{student.name}</h3>
+                      {student.isSample && <span className="badge badge-neutral">Example profile</span>}
                       {isCrossCampus && <span className="badge badge-pink">Cross-College</span>}
                     </div>
                     <p className="muted-text">
@@ -273,7 +267,8 @@ export default function CrossCollegePage({
                 </div>
 
                 <div className="card-footer-actions">
-                  {connInfo.status === 'none' && (
+                  {student.isSample && <span className="muted-small">Profile only · Not a registered account</span>}
+                  {!student.isSample && connInfo.status === 'none' && (
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -317,3 +312,4 @@ export default function CrossCollegePage({
     </div>
   );
 }
+
