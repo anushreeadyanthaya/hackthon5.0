@@ -149,7 +149,7 @@ export default function ChallengesPage({
                 </div>
               </div>
 
-              {ch.selfReported && <p className="muted-small">Completion recorded by you.</p>}
+              {ch.workspaceCredited ? <p className="muted-small">Workspace completion credit</p> : ch.selfReported && <p className="muted-small">Completion recorded by you.</p>}
               {recording === ch.id && !ch.eligible && (
                 <form className="form-stack" onSubmit={(e) => {
                   e.preventDefault();
