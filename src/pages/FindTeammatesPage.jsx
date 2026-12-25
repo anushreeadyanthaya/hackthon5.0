@@ -7,6 +7,7 @@ export default function FindTeammatesPage({
   currentUser,
   otherStudents,
   connections,
+  exampleConnectionIds = [],
   myTeams,
   onConnect,
   onAcceptConnection,
@@ -251,7 +252,14 @@ export default function FindTeammatesPage({
                   </div>
 
                   <div className="card-footer-actions">
-                    {student.isSample && <span className="muted-small">Profile only · Not a registered account</span>}
+                     {student.isSample && (
+                      <>
+                        <button type="button" className={`btn ${exampleConnectionIds.includes(student.id) ? 'btn-secondary' : 'btn-primary'} btn-sm`} onClick={() => onConnect(student.id)}>
+                          {exampleConnectionIds.includes(student.id) ? 'Withdraw Interest' : 'Connect'}
+                        </button>
+                        <span className="muted-small" role="status">{exampleConnectionIds.includes(student.id) ? 'Interest saved locally' : 'Example profile · records interest locally'}</span>
+                      </>
+                    )}
                     {!student.isSample && connInfo.status === 'none' && (
                       <button
                         type="button"
