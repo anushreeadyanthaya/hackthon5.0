@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { parseCommaInput } from '../utils/matching';
+import { normalizeCollegeName } from '../utils/leaderboard';
 
 export default function TeamsPage({
   currentUser,
@@ -15,6 +16,7 @@ export default function TeamsPage({
   onLeaveTeam,
   onNavigate,
 }) {
+  const activeTeams = myTeams.filter((team) => !team.completed);
   const [teamName, setTeamName] = useState('');
   const [description, setDescription] = useState('');
   const [neededSkillsInput, setNeededSkillsInput] = useState('');
@@ -167,7 +169,7 @@ export default function TeamsPage({
         <section className="card form-stack">
           <div className="card-header">
             <div>
-              <h2>Active Teams ({myTeams.length})</h2>
+              <h2>My Teams ({activeTeams.length} active)</h2>
               <p>Teams where you are a member or organizer.</p>
             </div>
           </div>
@@ -197,7 +199,7 @@ export default function TeamsPage({
                       <div>
                         <div className="title-with-badge">
                           <h3>{team.name}</h3>
-                          {team.completed && <span className="badge badge-pink">Completed</span>}
+                          {team.completed ? <span className="badge badge-pink">Completed</span> : <span className="badge badge-pink">Active</span>}
                         </div>
                         <p className="muted-text">{team.description}</p>
                       </div>
@@ -222,7 +224,7 @@ export default function TeamsPage({
                               <strong>{member.name}</strong>
                               <span className="muted-small">
                                 {' '}
-                                &middot; {member.preferredRole || 'Member'} ({member.college})
+                                &middot; {member.preferredRole || 'Member'} ({normalizeCollegeName(member.college)})
                               </span>
                             </div>
                             {member.id === team.ownerId && (
@@ -311,3 +313,4 @@ export default function TeamsPage({
     </div>
   );
 }
+
