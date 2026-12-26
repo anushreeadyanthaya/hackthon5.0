@@ -245,7 +245,7 @@ export default function TeamsPage({
                       </p>
                     )}
 
-                    {inviteable.length > 0 ? (
+                    {!team.completed && team.ownerId === currentUser.id && inviteable.length > 0 ? (
                       <div className="inline-input-group">
                         <select
                           aria-label={`Select student to invite to ${team.name}`}
@@ -284,7 +284,7 @@ export default function TeamsPage({
                     )}
 
                     <div className="card-footer-actions">
-                      {!team.completed && (
+                      {!team.completed && team.ownerId === currentUser.id && (
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
