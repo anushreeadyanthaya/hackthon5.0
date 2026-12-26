@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import AuthScreen from './components/AuthScreen';
 import { Icon, LogoMark } from './components/Icons';
 import DashboardOverview from './pages/DashboardOverview';
 import FindTeammatesPage from './pages/FindTeammatesPage';
@@ -23,14 +22,9 @@ import {
   reconcileActivityLog,
 } from './utils/leaderboard';
 import {
-  clearSessionStorage,
   createId,
   getDefaultProgress,
-  ensureStarterTeams,
-  applyWorkspaceChallengeCredits,
   toggleExampleConnection,
-  loadAppState,
-  saveAppState,
 } from './utils/storage';
 
 const NAV_ITEMS = [
@@ -46,27 +40,16 @@ const NAV_ITEMS = [
   { id: 'leaderboard', label: 'Leaderboard', icon: 'leaderboard' },
 ];
 
-export default function App() {
-  const [state, setState] = useState(() => {
-    const initial = applyWorkspaceChallengeCredits(ensureStarterTeams(loadAppState()), CHALLENGES_CATALOG.map((challenge) => challenge.id));
-    return {
-      ...initial,
-      activityLog: reconcileActivityLog(initial),
-    };
-  });
+export default function App({ state, setState, onLogout, syncError }) {
   const [activePage, setActivePage] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    saveAppState(state);
-  }, [state]);
-
-  useEffect(() => {
-    const reconciled = reconcileActivityLog(state);
+    const reconciled = reconcileActivityLog(state).filter(e => e.userId === state.sessionUserId || state.activityLog.some(old => old.id === e.id));
     if (reconciled.length !== (state.activityLog || []).length) {
       setState((prev) => ({
         ...prev,
-        activityLog: reconcileActivityLog(prev),
+        activityLog: reconcileActivityLog(prev).filter(e => e.userId === prev.sessionUserId || prev.activityLog.some(old => old.id === e.id)),
       }));
     }
   }, [state.users, state.teams, state.tasks, state.progressByUser, state.activityLog]);
@@ -188,9 +171,11 @@ export default function App() {
   // Record changes for every registered student, including accounts not currently signed in.
   useEffect(() => {
     setState((prev) => {
-      const activityLog = reconcileActivityLog(prev);
+      const activityLog = reconcileActivityLog(prev).filter(e => e.userId === prev.sessionUserId || prev.activityLog.some(old => old.id === e.id));
       const ranked = computeLeaderboard(getLeaderboardDataset(prev.users, activityLog));
-      const progressByUser = updateRankingHistories(prev.progressByUser, ranked);
+      const histories = updateRankingHistories(prev.progressByUser, ranked);
+      const own = prev.sessionUserId;
+      const progressByUser = histories[own] === prev.progressByUser[own] ? prev.progressByUser : {...prev.progressByUser, [own]: histories[own]};
       if (progressByUser === prev.progressByUser && activityLog.length === prev.activityLog.length) return prev;
       return { ...prev, activityLog, progressByUser };
     });
@@ -217,73 +202,9 @@ export default function App() {
     return () => window.removeEventListener('hashchange', syncFromHash);
   }, [currentUser, activePage]);
 
-  // Auth handlers
-  function handleLogin(email, password) {
-    const match = state.users.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase()
-    );
-    if (!match) {
-      return { ok: false, error: 'Invalid email or password. Only registered students can log in.' };
-    }
-    if (match.password !== password) {
-      return { ok: false, error: 'Invalid email or password. Please check your credentials.' };
-    }
-    setState((prev) => ({ ...prev, sessionUserId: match.id }));
-    setActivePage('dashboard');
-    window.location.hash = '#/dashboard';
-    return { ok: true };
-  }
-
-  function handleRegister(form) {
-    const exists = state.users.some(
-      (u) => u.email.toLowerCase() === form.email.toLowerCase()
-    );
-    if (exists) {
-      return { ok: false, error: 'An account with this email already exists.' };
-    }
-    const newUser = {
-      id: createId('stu'),
-      name: form.name,
-      email: form.email,
-      password: form.password,
-      college: form.college,
-      department: form.department,
-      year: form.year,
-      preferredRole: form.preferredRole,
-      experienceLevel: 'Intermediate',
-      skills: [],
-      interests: [],
-      availability: ['Evenings', 'Weekends'],
-      bio: '',
-    };
-    setState((prev) => ensureStarterTeams({
-      ...prev,
-      users: [...prev.users, newUser],
-    }));
-    window.location.hash = '#/login';
-    return { ok: true };
-  }
-
-  function handleResetPassword(email, newPassword) {
-    const exists = state.users.some(
-      (u) => u.email.toLowerCase() === email.toLowerCase()
-    );
-    if (!exists) {
-      return { ok: false, error: 'No account found with that email address.' };
-    }
-    setState((prev) => ({
-      ...prev,
-      users: prev.users.map((u) =>
-        u.email.toLowerCase() === email.toLowerCase() ? { ...u, password: newPassword } : u
-      ),
-    }));
-    return { ok: true };
-  }
-
   function handleLogout() {
     setMobileMenuOpen(false);
-    clearSessionStorage();
-    setState((prev) => ({ ...prev, sessionUserId: null }));
+    onLogout();
     setActivePage('dashboard');
     window.location.hash = '#/login';
   }
@@ -331,7 +252,7 @@ export default function App() {
     );
     if (alreadyExists) return;
     const conn = {
-      id: createId('conn'),
+      id: currentUser.id + '_' + targetStudentId,
       fromId: currentUser.id,
       toId: targetStudentId,
       status: 'pending',
@@ -377,7 +298,7 @@ export default function App() {
   function handleInviteToTeam(teamId, studentId) {
     if (!state.users.some((u) => u.id === studentId)) return { message: 'This profile is not a registered account.' };
     const team = state.teams.find((t) => t.id === teamId);
-    if (!team) return { message: 'Team not found.' };
+    if (!team || team.ownerId !== currentUser.id) return { message: 'Only the team owner can invite members.' };
     if (team.memberIds.includes(studentId)) {
       return { message: 'Already a member of this team.' };
     }
@@ -427,6 +348,7 @@ export default function App() {
   }
 
   function handleMarkTeamCompleted(teamId) {
+    if (!currentUser || !state.teams.some(t => t.id === teamId && t.ownerId === currentUser.id)) return;
     setState((prev) => ({
       ...prev,
       teams: prev.teams.map((t) =>
@@ -576,19 +498,11 @@ export default function App() {
     window.location.hash = `#/${pageId}`;
   }
 
-  if (!currentUser) {
-    return (
-      <AuthScreen
-        onLogin={handleLogin}
-        onRegister={handleRegister}
-        onResetPassword={handleResetPassword}
-        registeredCount={state.users.length}
-      />
-    );
-  }
+  if (!currentUser) return null;
 
   return (
     <div className="app-shell">
+      {syncError && <div className="alert alert-error" role="alert" style={{position:"fixed", top:8, right:8, zIndex:9999,maxWidth:"85vw"}}>{syncError}</div>}
       {mobileMenuOpen && (
         <div
           className="mobile-backdrop"
