@@ -64,7 +64,7 @@ export default function LeaderboardPage({
         <div>
           <h1>Student Leaderboard</h1>
           <p className="page-subtitle">
-            Rankings based on project contributions, challenge rewards and skills. Comparison profiles use illustrative points.
+            Rankings based on student-reported project contributions, challenge rewards and skills. Comparison profiles use illustrative points. Scores are not independently verified.
           </p>
         </div>
       </div>
