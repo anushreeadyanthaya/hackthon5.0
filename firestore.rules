@@ -1,0 +1,158 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Profiles intentionally omit private emails and credentials. Progress is
+    // an owner-only self-reported JSON journal, never a source of authorization.
+    // Connections: sender/recipient. Teams: owners, invited students, members.
+    // Tasks: the associated team members. Activity: generic, self-reported
+    // leaderboard events; audit-grade awards would require a trusted server.
+    function isAuthenticated() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return isAuthenticated() && request.auth.uid == uid; }
+    function uidUnchanged() { return request.resource.data.userId == request.auth.uid; }
+    function uidNotModified() { return request.resource.data.userId == resource.data.userId; }
+    function str(v,max) { return v is string && v.size() <= max; }
+    function nonempty(v,max) { return str(v,max) && v.size() > 0; }
+    function item(v,i,max) { return v.size() <= i || nonempty(v[i],max); }
+    function strings(v,maxCount,maxLen) {
+      return v is list && v.size() <= maxCount && v.size() == v.toSet().size()
+        && item(v,0,maxLen) && item(v,1,maxLen) && item(v,2,maxLen) && item(v,3,maxLen)
+        && item(v,4,maxLen) && item(v,5,maxLen) && item(v,6,maxLen) && item(v,7,maxLen)
+        && item(v,8,maxLen) && item(v,9,maxLen) && item(v,10,maxLen) && item(v,11,maxLen)
+        && item(v,12,maxLen) && item(v,13,maxLen) && item(v,14,maxLen) && item(v,15,maxLen)
+        && item(v,16,maxLen) && item(v,17,maxLen) && item(v,18,maxLen) && item(v,19,maxLen);
+    }
+    function validProfile(d) {
+      return d.keys().hasAll(['name','college','department','year','preferredRole','experienceLevel','skills','interests','availability','bio'])
+        && d.keys().hasOnly(['name','college','department','year','preferredRole','experienceLevel','skills','interests','availability','bio'])
+        && nonempty(d.name,100) && str(d.college,200) && str(d.department,150)
+        && str(d.year,50) && str(d.preferredRole,100) && str(d.experienceLevel,50)
+        && strings(d.skills,15,100) && strings(d.interests,15,100)
+        && strings(d.availability,4,50) && str(d.bio,2000);
+    }
+    match /profiles/{uid} {
+      allow read: if isAuthenticated();
+      allow create, update: if isOwner(uid) && validProfile(request.resource.data);
+      allow delete: if false;
+    }
+    function validProgress(d) {
+      return d.keys().hasOnly(['payload']) && d.keys().hasAll(['payload']) && str(d.payload,60000);
+    }
+    match /progress/{uid} {
+      allow read: if isOwner(uid);
+      allow create,update: if isOwner(uid) && validProgress(request.resource.data);
+      allow delete: if false;
+    }
+    function validConnection(d) {
+      return d.keys().hasOnly(['fromId','toId','status','createdAt'])
+        && d.keys().hasAll(['fromId','toId','status','createdAt'])
+        && nonempty(d.fromId,128) && nonempty(d.toId,128) && d.fromId != d.toId
+        && d.status in ['pending','accepted'] && d.createdAt is timestamp;
+    }
+    match /connections/{id} {
+      allow read: if isAuthenticated() && (resource.data.fromId == request.auth.uid || resource.data.toId == request.auth.uid);
+      allow create: if isAuthenticated() && validConnection(request.resource.data)
+        && request.resource.data.fromId == request.auth.uid
+        && id == request.resource.data.fromId + '_' + request.resource.data.toId
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/profiles/$(request.resource.data.toId))
+        && !exists(/databases/$(database)/documents/connections/$(request.resource.data.toId + '_' + request.resource.data.fromId));
+      allow update: if isOwner(resource.data.toId) && validConnection(request.resource.data)
+        && resource.data.status == 'pending' && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if isOwner(resource.data.toId) && resource.data.status == 'pending';
+    }
+    function validTeam(d) {
+      return d.keys().hasAll(['name','description','neededSkills','ownerId','memberIds','pendingInviteIds','completed','isStarter','createdAt'])
+        && d.keys().hasOnly(['name','description','neededSkills','ownerId','memberIds','pendingInviteIds','completed','isStarter','createdAt','completedAt'])
+        && nonempty(d.name,150) && str(d.description,2000) && strings(d.neededSkills,15,100)
+        && nonempty(d.ownerId,128) && strings(d.memberIds,20,128) && strings(d.pendingInviteIds,20,128)
+        && d.ownerId in d.memberIds && !d.memberIds.toSet().hasAny(d.pendingInviteIds)
+        && d.completed is bool && d.isStarter is bool && d.createdAt is timestamp
+        && (d.completed ? ('completedAt' in d && d.completedAt is timestamp) : !('completedAt' in d));
+    }
+    function teamVisible(d){return isAuthenticated() && (request.auth.uid in d.memberIds || request.auth.uid in d.pendingInviteIds);}
+    function ownerInvite() {
+      let old=resource.data;
+      let next=request.resource.data;
+      return isOwner(old.ownerId) && !old.completed
+        && next.diff(old).affectedKeys().hasOnly(['pendingInviteIds'])
+        && next.pendingInviteIds.size() == old.pendingInviteIds.size()+1
+        && next.pendingInviteIds.hasAll(old.pendingInviteIds)
+        && exists(/databases/$(database)/documents/profiles/$(next.pendingInviteIds[next.pendingInviteIds.size()-1]))
+        && !(next.pendingInviteIds[next.pendingInviteIds.size()-1] in old.pendingInviteIds);
+    }
+    function inviteResponse() {
+      let old=resource.data;
+      let next=request.resource.data;
+      return isAuthenticated() && !old.completed && request.auth.uid in old.pendingInviteIds
+        && next.diff(old).affectedKeys().hasOnly(['memberIds','pendingInviteIds'])
+        && next.pendingInviteIds.toSet() == old.pendingInviteIds.toSet().difference([request.auth.uid].toSet())
+        && (next.memberIds == old.memberIds || next.memberIds.toSet() == old.memberIds.toSet().union([request.auth.uid].toSet()));
+    }
+    function memberLeave() {
+      let old=resource.data; let next=request.resource.data;
+      return isAuthenticated() && request.auth.uid != old.ownerId && request.auth.uid in old.memberIds
+        && next.diff(old).affectedKeys().hasOnly(['memberIds'])
+        && next.memberIds.toSet() == old.memberIds.toSet().difference([request.auth.uid].toSet());
+    }
+    function completeTeam() {
+      return isOwner(resource.data.ownerId) && !resource.data.completed && request.resource.data.completed
+        && request.resource.data.completedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completed','completedAt']);
+    }
+    match /teams/{id} {
+      allow list: if teamVisible(resource.data);
+      allow get: if isAuthenticated() && (!exists(/databases/$(database)/documents/teams/$(id)) || teamVisible(resource.data));
+      allow create: if isAuthenticated() && validTeam(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.pendingInviteIds.size() == 0
+        && !request.resource.data.completed && request.resource.data.createdAt == request.time;
+      allow update: if validTeam(request.resource.data) && (ownerInvite() || inviteResponse() || memberLeave() || completeTeam());
+      allow delete: if false;
+    }
+    function inTeam(teamId) {
+      return isAuthenticated() && exists(/databases/$(database)/documents/teams/$(teamId))
+        && request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds;
+    }
+    function validTask(d) {
+      return d.keys().hasAll(['teamId','title','description','assigneeId','deadline','priority','milestone','status','createdAt'])
+        && d.keys().hasOnly(['teamId','title','description','assigneeId','deadline','priority','milestone','status','createdAt','completedAt'])
+        && nonempty(d.teamId,500) && nonempty(d.title,150) && str(d.description,2000)
+        && nonempty(d.assigneeId,128) && str(d.deadline,10) && d.priority in ['Low','Medium','High']
+        && str(d.milestone,150) && d.status in ['To Do','In Progress','Completed']
+        && d.createdAt is timestamp && (!('completedAt' in d) || d.completedAt is timestamp);
+    }
+    match /tasks/{id} {
+      allow list: if inTeam(resource.data.teamId);
+      allow get: if isAuthenticated() && (!exists(/databases/$(database)/documents/tasks/$(id)) || inTeam(resource.data.teamId));
+      allow create: if validTask(request.resource.data) && inTeam(request.resource.data.teamId)
+        && request.resource.data.assigneeId in get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.memberIds
+        && request.resource.data.status == 'To Do' && !('completedAt' in request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if inTeam(resource.data.teamId) && validTask(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','completedAt'])
+        && (('completedAt' in resource.data && request.resource.data.completedAt == resource.data.completedAt)
+          || (!('completedAt' in resource.data) && (request.resource.data.status == 'Completed'
+              ? request.resource.data.completedAt == request.time : !('completedAt' in request.resource.data))));
+      allow delete: if inTeam(resource.data.teamId);
+    }
+    function validEvent(d) {
+      return d.keys().hasAll(['userId','key','type','points','timestamp'])
+        && d.keys().hasOnly(['userId','key','type','points','timestamp'])
+        && nonempty(d.userId,128) && nonempty(d.key,500) && d.timestamp is timestamp
+        && ((d.type == 'challenge' && d.points == 30 && d.key in ['challenge%3Ach-profile','challenge%3Ach-connect','challenge%3Ach-skill-gap','challenge%3Ach-team','challenge%3Ach-tasks','challenge%3Ach-peer-review','challenge%3Ach-learn-skill'])
+          || (d.type == 'project' && d.points == 100 && d.key.matches('project%3A.+'))
+          || (d.type == 'collaboration' && d.points == 20 && d.key.matches('team%3A.+'))
+          || (d.type == 'task' && d.points == 10 && d.key.matches('task%3A.+'))
+          || (d.type == 'skill' && d.points == 15 && d.key.matches('skill%3A.+')));
+    }
+    match /activity/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && uidUnchanged() && validEvent(request.resource.data)
+        && id == request.auth.uid + '_' + request.resource.data.key && request.resource.data.timestamp == request.time;
+      allow update,delete: if false;
+    }
+    match /{document=**} { allow read,write: if false; }
+  }
+}
