@@ -6,7 +6,7 @@ import {getCloud,ensureCloudProfile,readWorkspace,writeWorkspace,savePendingProf
 
 function message(e) {
   const map={
-    'auth/invalid-credential':'Invalid email or password. Older browser-only accounts need a new verified cloud account.',
+    'auth/invalid-credential':'Invalid email or password. If this is your first login since the update, use Activate existing account.',
     'auth/user-not-found':'No cloud account found. Create an account with your registered email.',
     'auth/email-already-in-use':'An account already exists. Sign in or use Forgot password.',
     'auth/weak-password':'Password must have at least six characters.',
@@ -103,6 +103,16 @@ export default function CloudRoot() {
       return {ok:true};
     }catch(e){return failure(e);}
   }
+  async function activate(email,password) {
+    if(!cloud)return {ok:false,error:'Firebase is loading. Try again.'};
+    try {
+      const credential=await cloud.a.createUserWithEmailAndPassword(cloud.auth,email,password);
+      // The original local profile is recovered only after email ownership
+      // is verified. No stored password or other student's data is imported.
+      await cloud.a.sendEmailVerification(credential.user);
+      return {ok:true};
+    } catch(e) {return failure(e);}
+  }
   async function reset(email) {
     if(!cloud)return {ok:false,error:'Firebase is loading. Try again.'};
     try{await cloud.a.sendPasswordResetEmail(cloud.auth,email);return {ok:true};}
@@ -113,7 +123,7 @@ export default function CloudRoot() {
     try{await cloud.a.signOut(cloud.auth);}catch(e){setError(message(e));}
   }
   if(user===undefined)return <Panel title="Connecting to TeamSync AI"><p>Loading secure sign-in…</p></Panel>;
-  if(!user) return <>{error&&<div className="alert alert-error" role="alert">{error}</div>}<AuthScreen cloudMode onLogin={login} onRegister={register} onResetPassword={reset}/></>;
+  if(!user) return <>{error&&<div className="alert alert-error" role="alert">{error}</div>}<AuthScreen cloudMode onLogin={login} onActivate={activate} onRegister={register} onResetPassword={reset}/></>;
   if(!user.emailVerified) return <Panel title="Verify your email"><p>Open the verification email sent to {user.email}. Then return here.</p>
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     <div className="card-footer-actions"><button className="btn btn-primary" onClick={async()=>{try{await cloud.a.reload(user);await user.getIdToken(true);if(user.emailVerified){setRefreshKey(n=>n+1);setUser(user);setNotice('Email verified.');}else setNotice('Email is not verified yet.');}catch(e){setError(message(e));}}}>I verified my email</button>
