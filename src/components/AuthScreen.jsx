@@ -9,6 +9,7 @@ export default function AuthScreen({
   onResetPassword,
   registeredCount,
   cloudMode = false,
+  simpleDemo = false,
 }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [showPassword, setShowPassword] = useState(false);
@@ -238,13 +239,13 @@ export default function AuthScreen({
                 <div className="field">
                   <div className="field-label-row">
                     <label htmlFor="login-password">Password</label>
-                    <button
+                    {onResetPassword && <button
                       type="button"
                       className="link-btn"
                       onClick={() => switchMode('forgot')}
                     >
                       Forgot password?
-                    </button>
+                    </button>}
                   </div>
                   <div className="password-wrap">
                     <input
@@ -268,7 +269,7 @@ export default function AuthScreen({
                 </div>
 
                 <button type="submit" disabled={busy} className="btn btn-primary btn-full">
-                  Login
+                  {busy ? "Signing in…" : "Login"}
                 </button>
 
                 {cloudMode && onActivate && (
@@ -289,7 +290,7 @@ export default function AuthScreen({
                     className="link-btn"
                     onClick={() => switchMode('register')}
                   >
-                    Create a student account
+                    Register
                   </button>
                 </p>
               </form>
@@ -410,7 +411,7 @@ export default function AuthScreen({
                 </div>
 
                 <button type="submit" disabled={busy} className="btn btn-primary btn-full">
-                  Create Account
+                  {busy ? "Creating account…" : "Create Account"}
                 </button>
 
                 <p className="auth-switch-text">
@@ -479,7 +480,7 @@ export default function AuthScreen({
             )}
 
             <div className="auth-prototype-note">
-              {cloudMode ? "Secure Firebase sign-in. Your email must be verified. Existing students can activate their account above without filling in the registration form again." : "Prototype authentication stored locally in this browser."}
+              {simpleDemo ? "Demonstration workspace. Login is registered securely; workspace activity is stored on this browser." : cloudMode ? "Secure Firebase sign-in. Your email must be verified. Existing students can activate their account above without filling in the registration form again." : "Prototype authentication stored locally in this browser."}
             </div>
           </div>
         </section>

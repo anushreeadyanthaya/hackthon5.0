@@ -1,51 +1,66 @@
 import React,{useState,useEffect} from 'react';
 import App from './App';
-import CloudRoot from './CloudRoot';
-import {LogoMark} from './components/Icons';
-import {DEMO_ACCOUNTS,loadDemoState,saveDemoState} from './utils/demoWorkspace';
+import AuthScreen from './components/AuthScreen';
+import {loadDemoState,saveDemoState} from './utils/demoWorkspace';
+import {getDemoAuth,workspaceProfile,authError} from './utils/demoAuth';
 
-const SESSION='teamsync_demo_session_v1';
-const initial=()=>{try{const id=sessionStorage.getItem(SESSION);return DEMO_ACCOUNTS.some(a=>a.id===id)?id:null;}catch{return null;}};
-function DemoWorkspace({accountId,onExit}) {
-  const [state,setState]=useState(()=>loadDemoState(accountId,localStorage));
+function DemoWorkspace({user,onExit}) {
+  const profile=workspaceProfile(user);
+  const [state,setState]=useState(()=>loadDemoState(profile.id,localStorage,profile));
   useEffect(()=>{saveDemoState(state,localStorage);},[state]);
   return <App state={state} setState={setState} onLogout={onExit} demoMode/>;
 }
 
 export default function DemoRoot() {
-  const [accountId,setAccountId]=useState(initial);
-  const [privateMode,setPrivateMode]=useState(false);
-  const [selected,setSelected]=useState('demo-guest');
-  function open(id) {
-    try{sessionStorage.setItem(SESSION,id);}catch{}
-    setAccountId(id);window.location.hash='#/dashboard';
+  const [backend,setBackend]=useState(null);
+  const [user,setUser]=useState(undefined);
+  const [registering,setRegistering]=useState(false);
+  const [initialError,setInitialError]=useState('');
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    let cancelled=false,stop;
+    setInitialError('');
+    getDemoAuth().then(b=>{
+      if(cancelled)return;
+      setBackend(b);
+      stop=b.a.onAuthStateChanged(b.auth,u=>setUser(u&&!u.isAnonymous?u:null),e=>{
+        setInitialError(authError(e));setUser(null);
+      });
+    }).catch(e=>{if(!cancelled){setInitialError(authError(e));setUser(null);}});
+    return ()=>{cancelled=true;stop?.();};
+  },[retry]);
+
+  async function login(email,password) {
+    if(!backend)return {ok:false,error:'Sign-in is unavailable. Please reload and try again.'};
+    try {
+      await backend.a.signInWithEmailAndPassword(backend.auth,email,password);
+      window.location.hash='#/dashboard';
+      return {ok:true};
+    } catch(e){return {ok:false,error:authError(e)};}
   }
-  function exit() {
-    try{sessionStorage.removeItem(SESSION);}catch{}
-    setAccountId(null);window.location.hash='#/login';
+  async function register(form) {
+    if(!backend)return {ok:false,error:'Registration is unavailable. Please reload and try again.'};
+    setRegistering(true);
+    try {
+      const {user:created}=await backend.a.createUserWithEmailAndPassword(backend.auth,form.email,form.password);
+      const profile=workspaceProfile(created,form);
+      // Never put passwords or email addresses in demonstration workspace storage.
+      saveDemoState(loadDemoState(profile.id,localStorage,profile),localStorage);
+      try{await backend.a.updateProfile(created,{displayName:form.name});}catch{}
+      await backend.a.signOut(backend.auth);
+      setUser(null);
+      return {ok:true};
+    } catch(e){return {ok:false,error:authError(e)};}
+    finally{setRegistering(false);}
   }
-  if(accountId)return <DemoWorkspace key={accountId} accountId={accountId} onExit={exit}/>;
-  if(privateMode)return <><div style={{padding:'8px 16px',background:'#fff',textAlign:'right'}}>
-    <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setPrivateMode(false)}>Return to demo access</button></div><CloudRoot/></>;
-  return <div className="auth-shell">
-    <div className="auth-layout">
-      <section className="auth-brand-panel" aria-label="Platform overview">
-        <div className="brand-lockup"><LogoMark size={34}/><div><span className="brand-name">TeamSync AI</span><span className="brand-tag">Student Collaboration Platform</span></div></div>
-        <div className="auth-hero"><h1>Find Your People. Build Something Great.</h1><p>Explore teammates, cross-college discovery, project teams, challenges and rankings in a populated student workspace.</p></div>
-      </section>
-      <section className="auth-form-panel" aria-label="Demo access"><div className="auth-card">
-        <div className="auth-card-header"><div className="auth-mobile-brand"><LogoMark size={28}/><span className="brand-name">TeamSync AI</span></div>
-          <h2>Enter your workspace</h2><p>Access the same prepared demo data with any demo account. No registration, password or email verification required.</p></div>
-        <div className="auth-form">
-          <div className="field"><label htmlFor="demo-account">Choose demo account</label>
-            <select id="demo-account" value={selected} onChange={e=>setSelected(e.target.value)}>
-              {DEMO_ACCOUNTS.map(a=><option key={a.id} value={a.id}>{a.id==='demo-guest'?'Anonymous guest':a.name}</option>)}</select></div>
-          <button type="button" className="btn btn-primary btn-full" onClick={()=>open(selected)}>Enter workspace</button>
-          <button type="button" className="btn btn-secondary btn-full" onClick={()=>open('demo-guest')}>Continue anonymously</button>
-          <p className="muted-small">Demo data is separate from private student accounts. Changes made during a demonstration are saved in this browser.</p>
-          <p className="auth-switch-text">Have a verified private account? <button type="button" className="link-btn" onClick={()=>setPrivateMode(true)}>Private account login</button></p>
-        </div>
-      </div></section>
-    </div>
-  </div>;
+  async function logout() {
+    try {await backend.a.signOut(backend.auth);setUser(null);window.location.hash='#/login';}
+    catch(e){setInitialError(authError(e));}
+  }
+  if(user===undefined)return <div className="auth-shell"><div className="auth-card" role="status">Loading TeamSync AI…</div></div>;
+  if(user&&!registering)return <DemoWorkspace key={user.uid} user={user} onExit={logout}/>;
+  return <>
+    {initialError&&<div className="alert alert-error" role="alert">{initialError} <button className="link-btn" onClick={()=>{setUser(undefined);setRetry(n=>n+1);}}>Retry</button></div>}
+    <AuthScreen simpleDemo onLogin={login} onRegister={register}/>
+  </>;
 }
