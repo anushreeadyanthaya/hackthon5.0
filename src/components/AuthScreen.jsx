@@ -4,6 +4,7 @@ import { YEAR_OPTIONS, ROLE_OPTIONS } from '../data/sampleData';
 
 export default function AuthScreen({
   onLogin,
+  onActivate,
   onRegister,
   onResetPassword,
   registeredCount,
@@ -53,6 +54,18 @@ export default function AuthScreen({
     if (!res.ok) {
       setError(res.error);
     }
+  }
+
+  async function handleActivate() {
+    setError('');
+    setNotice('');
+    if (!email.trim() || !email.includes('@') || password.length < 6) {
+      setError('Enter your previous registered email and a password of at least 6 characters, then activate.');
+      return;
+    }
+    setBusy(true);
+    const res = await onActivate(email.trim(), password).finally(() => setBusy(false));
+    if (!res.ok) setError(res.error);
   }
 
   async function handleRegisterSubmit(e) {
@@ -258,6 +271,17 @@ export default function AuthScreen({
                   Login
                 </button>
 
+                {cloudMode && onActivate && (
+                  <div style={{borderTop:'1px solid var(--border, #e5e7eb)',paddingTop:12}}>
+                    <button type="button" disabled={busy} className="btn btn-secondary btn-full" onClick={handleActivate}>
+                      Activate existing account
+                    </button>
+                    <p className="muted-small" style={{marginTop:8}}>
+                      Used TeamSync before the update? Enter your existing email and a password, activate, then verify your email. Your saved profile is recovered from your original browser.
+                    </p>
+                  </div>
+                )}
+
                 <p className="auth-switch-text">
                   New to TeamSync AI?{' '}
                   <button
@@ -455,7 +479,7 @@ export default function AuthScreen({
             )}
 
             <div className="auth-prototype-note">
-              {cloudMode ? "Secure Firebase sign-in. Students with an older browser-only account must create and verify a cloud account using the same email. Use the original browser to recover saved profile progress." : "Prototype authentication stored locally in this browser."}
+              {cloudMode ? "Secure Firebase sign-in. Your email must be verified. Existing students can activate their account above without filling in the registration form again." : "Prototype authentication stored locally in this browser."}
             </div>
           </div>
         </section>
