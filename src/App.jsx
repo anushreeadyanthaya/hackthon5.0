@@ -40,7 +40,7 @@ const NAV_ITEMS = [
   { id: 'leaderboard', label: 'Leaderboard', icon: 'leaderboard' },
 ];
 
-export default function App({ state, setState, onLogout, syncError }) {
+export default function App({ state, setState, onLogout, syncError, demoMode = false }) {
   const [activePage, setActivePage] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -521,7 +521,7 @@ export default function App({ state, setState, onLogout, syncError }) {
             <LogoMark size={30} />
             <div>
               <span className="brand-name">TeamSync AI</span>
-              <span className="brand-tag">Student Workspace</span>
+              <span className="brand-tag">{demoMode ? "Demo Workspace" : "Student Workspace"}</span>
             </div>
           </div>
           <button
@@ -563,7 +563,7 @@ export default function App({ state, setState, onLogout, syncError }) {
 
           <button type="button" className="nav-item nav-logout" onClick={handleLogout}>
             <Icon name="logout" size={18} />
-            <span>Logout</span>
+            <span>{demoMode ? "Switch account" : "Logout"}</span>
           </button>
         </div>
       </aside>
@@ -589,7 +589,7 @@ export default function App({ state, setState, onLogout, syncError }) {
             className="btn btn-secondary btn-sm"
             onClick={handleLogout}
           >
-            Logout
+            {demoMode ? "Switch account" : "Logout"}
           </button>
         </header>
 
