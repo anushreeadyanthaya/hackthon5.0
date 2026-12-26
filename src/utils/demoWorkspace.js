@@ -6,26 +6,29 @@ import {COLLEGES,reconcileActivityLog,computeLeaderboard,getLeaderboardDataset,u
 // student's private account. It contains no credentials or real email addresses.
 export const DEMO_ACCOUNTS = [
   {id:'demo-raju',name:'Raju',college:COLLEGES.aloysius,department:'B.Sc. Computer Science',year:'2nd Year',preferredRole:'Frontend Developer',skills:['React','JavaScript','Figma'],interests:['Web Development','Hackathons']},
+  {id:'demo-ashwini',name:'Ashwini Baliga',college:COLLEGES.ajiet,department:'Artificial Intelligence & Machine Learning (AIML)',year:'2nd Year',preferredRole:'UI/UX Designer',skills:['Figma','Python','UI/UX Design'],interests:['AI','Design','Hackathons']},
+  {id:'demo-anushree',name:'Anushree Adyanthaya',college:COLLEGES.ajiet,department:'Engineering',year:'2nd Year',preferredRole:'Full-Stack Developer',skills:['React','JavaScript','Git'],interests:['Web Development','Gamification','Hackathons']},
+];
+const DEMO_PEERS = [
   {id:'demo-rohit',name:'Rohit',college:'SDM University',department:'Computer Science',year:'2nd Year',preferredRole:'Mobile Developer',skills:['React Native','Node.js','Firebase'],interests:['Mobile Apps','Hackathons']},
   {id:'demo-pratham',name:'Pratham',college:COLLEGES.aloysius,department:'Computer Science',year:'2nd Year',preferredRole:'Full-Stack Developer',skills:['React','Node.js','SQL'],interests:['Web Development','AI']},
-  {id:'demo-guest',name:'Guest Student',college:COLLEGES.ajiet,department:'Artificial Intelligence & Machine Learning (AIML)',year:'2nd Year',preferredRole:'AI/ML Engineer',skills:['Python','Data Analysis','Git'],interests:['AI','Hackathons']},
 ];
 
-export const DEMO_STORAGE_KEY='teamsync_demo_workspace_v1';
+export const DEMO_STORAGE_KEY='teamsync_demo_workspace_v2';
 const DEMO_DATE='2026-12-20T09:00:00.000Z';
 const profile=(p)=>({...p,email:'',experienceLevel:'Intermediate',availability:['Evenings','Weekends'],
   bio:'Interested in collaborating on student projects and hackathons.',isSample:false});
-export function createDemoState(accountId='demo-guest') {
-  const users=DEMO_ACCOUNTS.map(profile);
-  const ids=users.map(u=>u.id);
-  const sessionUserId=ids.includes(accountId)?accountId:'demo-guest';
+export function createDemoState(accountId='demo-raju') {
+  const users=[...DEMO_ACCOUNTS,...DEMO_PEERS].map(profile);
+  const ids=DEMO_ACCOUNTS.map(u=>u.id);
+  const sessionUserId=ids.includes(accountId)?accountId:'demo-raju';
   const teamId='demo-teamsync-development';
   const teams=[{
     id:teamId,name:'TeamSync AI Development',description:'Build and review the student collaboration website, including matching, discovery, challenges and milestones.',
     neededSkills:['React','UI/UX Design','Testing','Git'],ownerId:'demo-raju',memberIds:ids,pendingInviteIds:[],
     completed:false,createdAt:DEMO_DATE,isStarter:true,isSample:false,
   }];
-  const tasks=users.flatMap(u=>[
+  const tasks=users.filter(u=>ids.includes(u.id)).flatMap(u=>[
     {title:'Review teammate discovery',description:'Check relevant profiles and matching reasons.',status:'Completed'},
     {title:'Test challenge workflow',description:'Check reward eligibility and leaderboard updates.',status:'Completed'},
     {title:'Prepare the project walkthrough',description:'Review the final dashboard and demonstrate collaboration features.',status:'In Progress'},
@@ -47,7 +50,7 @@ export function loadDemoState(accountId, storage) {
   try {
     const saved=JSON.parse(storage.getItem(DEMO_STORAGE_KEY)||'null');
     if(saved && DEMO_ACCOUNTS.every(a=>saved.users?.some(u=>u.id===a.id))) {
-      return {...saved,sessionUserId:DEMO_ACCOUNTS.some(a=>a.id===accountId)?accountId:'demo-guest'};
+      return {...saved,sessionUserId:DEMO_ACCOUNTS.some(a=>a.id===accountId)?accountId:'demo-raju'};
     }
   } catch {}
   return createDemoState(accountId);
@@ -56,6 +59,6 @@ export function saveDemoState(state,storage) {
   try {
     // No Firebase IDs, passwords or real account records are involved.
     const {sessionUserId,...data}=state;
-    storage.setItem(DEMO_STORAGE_KEY,JSON.stringify(data));
+    storage.setItem(DEMO_STORAGE_KEY,JSON.stringify({...data,users:data.users.map(({email,password,...u})=>({...u,email:''}))}));
   } catch {}
 }
