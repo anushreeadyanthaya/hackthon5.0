@@ -77,13 +77,35 @@ export async function ensureCloudProfile(cloud, user, legacy) {
   // Never overwrite an existing cloud record, even when two devices sign in.
   await f.runTransaction(db,async tx=>{
     const p=await tx.get(pRef), q=await tx.get(progressRef);
+    const current=q.exists()?readProgress(q.data()):getDefaultProgress();
     if (!p.exists()) tx.set(pRef,profile);
-    if (!q.exists()) tx.set(progressRef,progressData(migrated));
+    else if(old && !current.legacyProfileImported) {
+      const existing=p.data();
+      // Keep current cloud edits. Recover only missing fields and union public
+      // skill/interest lists if the original browser becomes available later.
+      tx.set(pRef,profileFields({...profile,...existing,
+        name:existing.name==='Student'?(profile.name||existing.name):existing.name,
+        college:existing.college||profile.college,department:existing.department||profile.department,
+        bio:existing.bio||profile.bio,skills:[...existing.skills,...profile.skills],
+        interests:[...existing.interests,...profile.interests],availability:[...existing.availability,...profile.availability]}));
+    }
+    if (old && !current.legacyProfileImported) {
+      const merged={...migrated,...current,legacyProfileImported:true};
+      for(const key of ['claimedChallengeIds','manualCompletedChallengeIds','workspaceCompletedChallengeIds','learnedSkills','exampleConnectionIds'])
+        merged[key]=[...new Set([...(migrated[key]||[]),...(current[key]||[])])];
+      merged.challengeCompletionNotes={...migrated.challengeCompletionNotes,...current.challengeCompletionNotes};
+      merged.skillGapChecksRun=Math.max(migrated.skillGapChecksRun||0,current.skillGapChecksRun||0);
+      for(const key of ['completedProjects','rankingHistory'])
+        merged[key]=[...new Map([...(migrated[key]||[]),...(current[key]||[])].map(x=>[x.id,x])).values()];
+      tx.set(progressRef,progressData(merged));
+    } else if (!q.exists()) tx.set(progressRef,progressData(migrated));
   });
-  // Recover only single-member, owned teams; others require a new invitation
-  // to the verified Firebase identity, never an implicit membership grant.
-  if(old) {
-    for(const team of legacy.teams.filter(t=>!t.isSample && t.ownerId===old.legacyId && t.memberIds.length===1 && t.memberIds[0]===old.legacyId)) {
+  // Recover owned teams and tasks assigned to the verified owner. Other
+  // members must accept a new invitation; old local membership is not proof
+  // of authorization. Persist a one-time marker to avoid resurrecting deletions.
+  const migrationProgress=readProgress((await f.getDoc(progressRef)).data());
+  if(old && !migrationProgress.legacyTeamsImported) {
+    for(const team of legacy.teams.filter(t=>!t.isSample && t.ownerId===old.legacyId && t.memberIds.includes(old.legacyId))) {
       const teamId=uid+'_legacy_'+encodeURIComponent(team.id);
       const ref=f.doc(db,'teams',teamId);
       const createdTeam = await f.runTransaction(db,async tx=>{
@@ -104,6 +126,10 @@ export async function ensureCloudProfile(cloud, user, legacy) {
       }
       if(createdTeam && team.completed) await f.updateDoc(ref,{completed:true,completedAt:f.serverTimestamp()});
     }
+    await f.runTransaction(db,async tx=>{
+      const snapshot=await tx.get(progressRef);
+      tx.set(progressRef,progressData({...readProgress(snapshot.data()),legacyTeamsImported:true}));
+    });
   }
   const existingTeams=await f.getDocs(f.query(f.collection(db,'teams'),f.where('memberIds','array-contains',uid)));
   if(existingTeams.empty) {
