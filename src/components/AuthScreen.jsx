@@ -7,11 +7,13 @@ export default function AuthScreen({
   onRegister,
   onResetPassword,
   registeredCount,
+  cloudMode = false,
 }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
 
   // Login fields
   const [email, setEmail] = useState('');
@@ -38,7 +40,7 @@ export default function AuthScreen({
     setShowPassword(false);
   }
 
-  function handleLoginSubmit(e) {
+  async function handleLoginSubmit(e) {
     e.preventDefault();
     setError('');
     setNotice('');
@@ -46,13 +48,14 @@ export default function AuthScreen({
       setError('Please enter both your email and password.');
       return;
     }
-    const res = onLogin(email.trim(), password);
+    setBusy(true);
+    const res = await onLogin(email.trim(), password).finally(() => setBusy(false));
     if (!res.ok) {
       setError(res.error);
     }
   }
 
-  function handleRegisterSubmit(e) {
+  async function handleRegisterSubmit(e) {
     e.preventDefault();
     setError('');
     setNotice('');
@@ -73,7 +76,8 @@ export default function AuthScreen({
       return;
     }
     const cleanEmail = regEmail.trim();
-    const res = onRegister({
+    setBusy(true);
+    const res = await onRegister({
       name: name.trim(),
       email: cleanEmail,
       password: regPassword,
@@ -81,7 +85,7 @@ export default function AuthScreen({
       department: department.trim(),
       year,
       preferredRole,
-    });
+    }).finally(() => setBusy(false));
     if (!res.ok) {
       setError(res.error);
       return;
@@ -98,27 +102,28 @@ export default function AuthScreen({
     setPassword('');
     setShowPassword(false);
     setMode('login');
-    setNotice('Registration successful. Please log in with your registered email and password.');
+    setNotice(cloudMode ? 'Account created. Open the verification email and then sign in.' : 'Registration successful. Please log in with your registered email and password.');
   }
 
-  function handleForgotSubmit(e) {
+  async function handleForgotSubmit(e) {
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!resetEmail.trim() || !newPassword) {
+    if (!resetEmail.trim() || (!cloudMode && !newPassword)) {
       setError('Enter your registered email and a new password.');
       return;
     }
-    if (newPassword.length < 6) {
+    if (!cloudMode && newPassword.length < 6) {
       setError('New password must be at least 6 characters.');
       return;
     }
-    const res = onResetPassword(resetEmail.trim(), newPassword);
+    setBusy(true);
+    const res = await onResetPassword(resetEmail.trim(), newPassword).finally(() => setBusy(false));
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    setNotice('Your local password has been updated. You can log in now.');
+    setNotice(cloudMode ? 'If an account exists, a password reset email has been sent.' : 'Your local password has been updated. You can log in now.');
     setEmail(resetEmail.trim());
     setPassword('');
     setResetEmail('');
@@ -185,8 +190,8 @@ export default function AuthScreen({
               )}
               {mode === 'forgot' && (
                 <>
-                  <h2>Reset local password</h2>
-                  <p>Enter the email you registered with to set a new password in this browser.</p>
+                  <h2>{cloudMode ? "Reset your password" : "Reset local password"}</h2>
+                  <p>{cloudMode ? "Enter your registered email to receive a secure reset link." : "Enter the email you registered with to set a new password in this browser."}</p>
                 </>
               )}
             </div>
@@ -249,7 +254,7 @@ export default function AuthScreen({
                   </div>
                 </div>
 
-                <button type="submit" className="btn btn-primary btn-full">
+                <button type="submit" disabled={busy} className="btn btn-primary btn-full">
                   Login
                 </button>
 
@@ -380,7 +385,7 @@ export default function AuthScreen({
                   </div>
                 </div>
 
-                <button type="submit" className="btn btn-primary btn-full">
+                <button type="submit" disabled={busy} className="btn btn-primary btn-full">
                   Create Account
                 </button>
 
@@ -410,7 +415,7 @@ export default function AuthScreen({
                     required
                   />
                 </div>
-                <div className="field">
+                {!cloudMode && <div className="field">
                   <label htmlFor="reset-password">New Password</label>
                   <div className="password-wrap">
                     <input
@@ -430,10 +435,10 @@ export default function AuthScreen({
                       <Icon name={showPassword ? 'eye-off' : 'eye'} size={17} />
                     </button>
                   </div>
-                </div>
+                </div>}
 
-                <button type="submit" className="btn btn-primary btn-full">
-                  Update Password
+                <button type="submit" disabled={busy} className="btn btn-primary btn-full">
+                  {cloudMode ? "Send reset link" : "Update Password"}
                 </button>
 
                 <p className="auth-switch-text">
@@ -450,9 +455,7 @@ export default function AuthScreen({
             )}
 
             <div className="auth-prototype-note">
-              Prototype authentication stored locally in this browser ({registeredCount}{' '}
-              {registeredCount === 1 ? 'account' : 'accounts'} registered). Not production
-              authentication.
+              {cloudMode ? "Secure Firebase sign-in. Students with an older browser-only account must create and verify a cloud account using the same email. Use the original browser to recover saved profile progress." : "Prototype authentication stored locally in this browser."}
             </div>
           </div>
         </section>
@@ -460,3 +463,4 @@ export default function AuthScreen({
     </div>
   );
 }
+
